@@ -370,6 +370,69 @@
         color: #b3261e;
       }
 
+      .design-screen {
+        margin-top: 10px;
+      }
+
+      .design-screen-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 0.8rem;
+        margin-bottom: 4px;
+      }
+
+      .design-screen-head span {
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .design-screen-head a {
+        white-space: nowrap;
+        font-size: 0.75rem;
+      }
+
+      .design-preview {
+        display: block;
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: #fff;
+      }
+
+      .design-preview iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1280px;
+        height: 800px;
+        border: 0;
+        transform-origin: 0 0;
+        pointer-events: none;
+      }
+
+      .design-images {
+        display: grid;
+        grid-template-columns: 3fr 1fr;
+        gap: 6px;
+        align-items: start;
+      }
+
+      .design-images img {
+        width: 100%;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+      }
+
+      .design-note {
+        margin-top: 8px;
+        font-size: 0.8rem;
+      }
+
       .attachment video,
       .attachment img {
         display: block;
@@ -809,6 +872,9 @@
           card.appendChild(more);
         }
 
+        const screens = designScreens(item);
+        if (screens.length) card.appendChild(renderDesign(item, screens));
+
         const comments = Array.isArray(item.comments) ? item.comments : [];
         if (comments.length || serverOnline) card.appendChild(renderComments(item, comments, column));
 
@@ -826,6 +892,7 @@
           times.appendChild(el("span", "updates", "updated ×" + updates));
         }
         foot.appendChild(times);
+        if (screens.length) foot.appendChild(el("span", "comments-count", "🎨 " + screens.length));
         if (comments.length) {
           const videos = comments.reduce(
             (n, c) => n + (Array.isArray(c.attachments) ? c.attachments.filter((a) => a && a.type === "video").length : 0),
@@ -886,6 +953,90 @@
           box.appendChild(link);
         }
         return box;
+      }
+
+      // ---------------------------------------------------------- designs (from /design)
+      // item.design = { note: "docs/designs/XC-3/design.md",
+      //                 screens: [{ title, html: "docs/designs/XC-3/sign-up.html", images: [png, …] }] }
+      function designScreens(item) {
+        const design = item.design && typeof item.design === "object" ? item.design : null;
+        const screens = design && Array.isArray(design.screens) ? design.screens : [];
+        return screens.filter((s) => s && typeof s === "object" && (safeUrl(s.html) || (Array.isArray(s.images) && s.images.length)));
+      }
+
+      // A live preview of the mockup: the page at 1280px wide, scaled down to the card. It loads
+      // only when someone opens the section, so live redraws don't reload a dozen pages.
+      function fillPreview(box) {
+        if (box.querySelector("iframe")) return;
+        const frame = el("iframe");
+        frame.src = box.dataset.src;
+        frame.title = box.dataset.title || "Design preview";
+        frame.loading = "lazy";
+        frame.tabIndex = -1;
+        box.appendChild(frame);
+        const fit = () => { frame.style.transform = "scale(" + box.clientWidth / 1280 + ")"; };
+        fit();
+        new ResizeObserver(fit).observe(box);
+      }
+
+      function renderDesign(item, screens) {
+        const section = el("details");
+        section.dataset.kind = "design";
+        section.appendChild(el("summary", null, "Design (" + screens.length + (screens.length === 1 ? " screen)" : " screens)")));
+        screens.forEach((screen) => {
+          const box = el("div", "design-screen");
+          const head = el("div", "design-screen-head");
+          head.appendChild(el("span", null, screen.title || "Screen"));
+          const html = safeUrl(screen.html);
+          if (html) {
+            const open = el("a", null, "Open ↗");
+            open.href = html;
+            open.target = "_blank";
+            open.rel = "noopener";
+            head.appendChild(open);
+          }
+          box.appendChild(head);
+          const images = (Array.isArray(screen.images) ? screen.images : []).map(safeUrl).filter(Boolean);
+          if (images.length) {
+            const grid = el("div", "design-images");
+            images.forEach((src) => {
+              const link = el("a");
+              link.href = src;
+              link.target = "_blank";
+              link.rel = "noopener";
+              const img = el("img");
+              img.src = src;
+              img.alt = (screen.title || "Screen") + " design";
+              img.loading = "lazy";
+              link.appendChild(img);
+              grid.appendChild(link);
+            });
+            box.appendChild(grid);
+          } else if (html) {
+            // The preview is a link too: a click opens the mockup full size.
+            const preview = el("a", "design-preview");
+            preview.href = html;
+            preview.target = "_blank";
+            preview.rel = "noopener";
+            preview.title = "Open " + (screen.title || "the screen") + " full size";
+            preview.dataset.src = html;
+            preview.dataset.title = screen.title || "";
+            box.appendChild(preview);
+          }
+          section.appendChild(box);
+        });
+        const note = safeUrl(item.design.note);
+        if (note) {
+          const link = el("a", "design-note", "Design note →");
+          link.href = note;
+          link.target = "_blank";
+          link.rel = "noopener";
+          section.appendChild(link);
+        }
+        section.addEventListener("toggle", () => {
+          if (section.open) section.querySelectorAll(".design-preview").forEach(fillPreview);
+        });
+        return section;
       }
 
       function renderComments(item, comments, column) {

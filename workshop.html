@@ -1270,7 +1270,9 @@ pnpm e2e e2e/smoke.spec.ts</div></div>
   <p>Open the board: <span class="only-terminal"><code>http://localhost:4000</code> in your browser</span><span class="only-desktop"><code>http://localhost:4000</code> in the desktop app's browser pane</span>.
     Four epics, ten stories, all in <strong>New</strong>. Every card links back to its story in
     <code>docs/stories/</code>, and every story's <code>**Covers:**</code> line points to the PRD
-    requirements it delivers.</p>
+    requirements it delivers. Every card also has a <strong>Design</strong>: the screens the product
+    team drew for it, as mockups in the app's own look (<code>docs/designs/</code>, styled by
+    <code>design/x-clone-kit.css</code>). Open one full size. The build follows them.</p>
   <div class="step-section"><div class="step-section-title">Who owns what</div><table class="time-table"><thead><tr><th>State</th><th>Who moves it there</th><th></th></tr></thead><tbody>
     <tr><td><strong>New</strong></td><td>the product owner: ready to build</td><td></td></tr>
     <tr><td><strong>In Progress</strong></td><td><code>/implement-story</code>: tests first, then code</td><td>Part 3</td></tr>
@@ -1282,11 +1284,12 @@ pnpm e2e e2e/smoke.spec.ts</div></div>
     <p>The board knows three roles, picked at its top: a <strong>Developer</strong> moves New, In Progress
     and In Review; <strong>QA</strong> moves In Review, In QA and In Acceptance; a <strong>PO</strong> moves
     In Acceptance and Done. The skills move as Developer and QA, so only a person can reach Done.
-    Anything sent back goes to <strong>In Progress</strong>, with a reason. The story text belongs to the product
-    owner: you never edit it. A story that looks wrong is a question for them, not an edit.</p></div>
-  <div class="step-section"><div class="step-section-title">Check the backlog is ready</div><p>Before building anything, check the stories are complete and linked. In Part 4 this becomes step 0 of <code>/implement</code>.</p><div class="prompt-box"><span class="prompt-label">Prompt</span><button class="copy-btn" onclick="copyText(this)">Copy</button><div class="prompt-content">Check the stories in docs/ are ready to build, without changing anything. Every stories file must link back to its epic, and every epic's Stories list must link to stories that exist. Every Must Have requirement (R1, R2…) in the PRD must be in some story's Covers line, and every Covers ID must exist in the PRD. Every epic and story needs a Work Item key that's on the board in docs/tracker/board-data.js. List any failures, then any non-functional requirements (NF…) that no story covers, as warnings.</div></div></div>
+    Anything sent back goes to <strong>In Progress</strong>, with a reason. The stories and their designs belong
+    to the product owner: you never edit them. A story or a screen that looks wrong is a question for them,
+    not an edit.</p></div>
+  <div class="step-section"><div class="step-section-title">Check the backlog is ready</div><p>Before building anything, check the stories are complete and linked. In Part 4 this becomes step 0 of <code>/implement</code>.</p><div class="prompt-box"><span class="prompt-label">Prompt</span><button class="copy-btn" onclick="copyText(this)">Copy</button><div class="prompt-content">Check the stories in docs/ are ready to build, without changing anything. Every stories file must link back to its epic, and every epic's Stories list must link to stories that exist. Every Must Have requirement (R1, R2…) in the PRD must be in some story's Covers line, and every Covers ID must exist in the PRD. Every epic and story needs a Work Item key that's on the board in docs/tracker/board-data.js. List any failures, then, as warnings, any non-functional requirements (NF…) that no story covers and any ticket without a design whose files exist.</div></div></div>
   <div class="callout"><svg class="callout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg><span>You should see a pass, with NF5–NF8 as warnings. Those are constraints on every story (reuse the existing API, delivery speed, scale, accessibility), not work for one story, so the review checks them every time.</span></div>
-  <ul class="checklist"><li onclick="toggleCheck(this)">Opened the board and found the ten stories in New</li><li onclick="toggleCheck(this)">Followed a card to its story, and the story to its PRD requirements</li><li onclick="toggleCheck(this)">Ran the backlog check: pass, with NF5–NF8 as warnings</li></ul>
+  <ul class="checklist"><li onclick="toggleCheck(this)">Opened the board and found the ten stories in New</li><li onclick="toggleCheck(this)">Followed a card to its story, and the story to its PRD requirements</li><li onclick="toggleCheck(this)">Opened a story's design on the board, full size</li><li onclick="toggleCheck(this)">Ran the backlog check: pass, with NF5–NF8 as warnings</li></ul>
 
           <button class="complete-btn" onclick="toggleComplete(this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg> Mark as Completed</button>
         </div>
@@ -1913,6 +1916,10 @@ worked breaks. Usage: `/implement-story &lt;KEY&gt;`. Run from the repository ro
    the PRD lines they point to, including the PRD's Non-Functional Requirements and Out of
    Scope. If the key isn't on the board, stop and say so. If the ticket is In Acceptance or Done,
    stop: there's nothing to build.
+   Then read its **design**: the ticket's `design` names the design note (`docs/designs/&lt;EPIC&gt;/`)
+   and the screens this story needs. Read the note's sections for those screens and open each
+   mockup. The build follows the design (layout, states, wording); where the design and the
+   story disagree, the story wins, and you say so in the hand-over.
 2. **Start.** Move the ticket to **In Progress** and comment `Started` with the commit you start
    from (`git rev-parse --short HEAD`). That commit is the story's base: the review compares
    against it.
@@ -1922,7 +1929,7 @@ worked breaks. Usage: `/implement-story &lt;KEY&gt;`. Run from the repository ro
    `expect` from `./fixtures`. Wrap each user action in `evidence.step("…", …)` with a short
    caption: the QA videos show these. Each test must check what its criterion says, not
    something easier.
-4. **Build.** Change the app in `src/frontend/src/` following `CLAUDE.md`: reuse
+4. **Build.** Change the app in `src/frontend/src/` following the design and `CLAUDE.md`: reuse
    `components/ui/` and the `queries/` pattern, and keep the existing code style. Add Vitest
    tests for any logic you add. Never edit generated files or the story text.
 5. **Verify.** From `src/frontend` (dev server running, sign-in saved with `pnpm e2e:login`), run
@@ -2041,6 +2048,8 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr &lt;KEY
 3. **Review with fresh eyes.** Start a general-purpose subagent, not a fork, with
    `reviewers/code-reviewer.md` as its instructions. Give it only:
    - the story's heading in `docs/stories/`, with its acceptance criteria
+   - the story's design: the screens its ticket's `design` lists, and their sections of the
+     design note
    - the PRD's Non-Functional Requirements section
    - `CLAUDE.md`
    - the diff and the commit messages
@@ -2064,8 +2073,8 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr &lt;KEY
 # Code reviewer
 
 You review one story's change set for the X Clone frontend. You did not write it. Read only what
-you were given: the story, the PRD's non-functional requirements, `CLAUDE.md`, the diff and the
-commit messages.
+you were given: the story, its design, the PRD's non-functional requirements, `CLAUDE.md`, the
+diff and the commit messages.
 
 ## Check, in this order
 
@@ -2073,7 +2082,9 @@ commit messages.
    acceptance criterion. It must check what the criterion says, not something easier. For
    example, "shows an error and stays signed out" needs both the error and the signed-out state.
    A criterion with no test, or with a weak one, is **blocking**.
-2. **The code does what the story asks**, and nothing the PRD puts out of scope.
+2. **The code does what the story asks**, and nothing the PRD puts out of scope. It follows the
+   design: its screens, states and wording. A state the design shows and the build leaves out is
+   **blocking**; small visual differences are non-blocking.
 3. **Non-functional requirements** (NF IDs). They apply to every story, even ones no story
    covers: for example, reuse the existing API with no new backend work, work on desktop and
    phone widths, and keep everything behind sign-in. A clear breach is **blocking**.
@@ -2306,12 +2317,13 @@ While you're creating this skill, don't ask me follow-up questions and don't run
         </div>
         <div class="step-body">
           
-  <p>Open XC-5 on the board and watch the videos. At the top of the board, type your name and pick
+  <p>Open XC-5 on the board and watch the videos next to its design: the same screens, the same
+    states? At the top of the board, type your name and pick
     <strong>PO</strong>, then drag XC-5 to <strong>Done</strong>. If something isn't right, drag it back
     to <strong>In Progress</strong> instead: the board asks why, and your reason becomes a comment that
     <code>/implement-story</code> reads as its to-do list. (Keyboard: focus the card and press ← or →.)</p>
   <div class="callout"><svg class="callout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg><span>No skill ever moves a ticket to Done. Deciding that the work is what was asked for stays with a person.</span></div>
-  <ul class="checklist"><li onclick="toggleCheck(this)">Watched the evidence videos</li><li onclick="toggleCheck(this)">Dragged XC-5 to Done</li></ul>
+  <ul class="checklist"><li onclick="toggleCheck(this)">Watched the evidence videos against the design</li><li onclick="toggleCheck(this)">Dragged XC-5 to Done</li></ul>
 
           <button class="complete-btn" onclick="toggleComplete(this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg> Mark as Completed</button>
         </div>
@@ -2523,7 +2535,7 @@ linked. Read the files; never fix them. Anything broken goes back to the product
 
 Inputs: the PRD in `docs/prds/`, the epics file in `docs/epics/`, the stories files in
 `docs/stories/`, and `docs/tracker/board-data.js`. If there's more than one slug, check the one
-whose stories are on the board.
+the tickets you were given come from (each board item's `source` names its file).
 
 ## Failures (stop the run)
 
@@ -2541,6 +2553,8 @@ whose stories are on the board.
 - A non-functional requirement (`NF1`…) that no story covers. These are constraints on every
   story, and the review checks them.
 - A Nice to Have (`N1`…) that no story covers.
+- An epic or story with no `design` on its ticket, or a design file that doesn't exist. The build
+  then has only the words to go on.
 
 ## Report
 

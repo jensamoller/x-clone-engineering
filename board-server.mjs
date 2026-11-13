@@ -24,6 +24,8 @@
  *        Without a role (older tools) any move is allowed except to Done, which only a PO makes.
  *        An epic's status can't be set: it follows its stories.
  *   POST /api/items/:key/attachments?name=…  raw file body → { path } under docs/qa/<KEY>/
+ *   PUT  /api/items/:key/design   {note?, screens: [{title, html, images?}]}  → the ticket's design
+ *        (from /design: paths under docs/designs/, the HTML must exist; replaces the old one)
  *
  * Every write re-reads docs/tracker/board-data.js, applies one change and atomically replaces the
  * file, one write at a time — so humans on the board and AI tools never overwrite each other.
@@ -72,6 +74,7 @@ const PREFIX = "window.BOARD = "
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
@@ -225,7 +228,8 @@ async function readJson(req) {
   }
 }
 
-// Static files: only board.html and files under docs/, never dotfiles, never outside the repo.
+// Static files: only board.html, files under docs/ and the design kit (design/), never dotfiles,
+// never outside the repo.
 async function serveStatic(res, urlPath) {
   let requested
   try {
@@ -237,7 +241,7 @@ async function serveStatic(res, urlPath) {
   // Checks run on the RESOLVED path, so "docs/../CLAUDE.md" can't sneak past them.
   const rel = path.relative(ROOT, full).split(path.sep).join("/")
   const inside = full.startsWith(ROOT + path.sep)
-  const allowed = rel === "board.html" || rel.startsWith("docs/")
+  const allowed = rel === "board.html" || rel.startsWith("docs/") || rel.startsWith("design/")
   const hidden = rel.split("/").some((part) => part.startsWith("."))
   if (!inside || !allowed || hidden) throw new HttpError(404, "Not found")
   const type = TYPES[path.extname(full).toLowerCase()]
@@ -253,6 +257,38 @@ async function serveStatic(res, urlPath) {
   fs.createReadStream(full).pipe(res)
 }
 
+// A design from /design: every path relative to the repo, under docs/designs/, no "..".
+function designPath(value, field, mustExist) {
+  const rel = text(value, field, 300, true).replace(/\\/g, "/")
+  if (!rel.startsWith("docs/designs/") || rel.split("/").some((part) => part === ".." || part.startsWith("."))) {
+    throw new HttpError(400, `${field} must be a path under docs/designs/`)
+  }
+  if (mustExist && !fs.existsSync(path.join(ROOT, rel))) throw new HttpError(400, `${field}: ${rel} doesn't exist`)
+  return rel
+}
+
+function cleanDesign(body) {
+  if (!body || typeof body !== "object" || !Array.isArray(body.screens) || body.screens.length === 0 || body.screens.length > 30) {
+    throw new HttpError(400, "design needs screens: a list of 1 to 30 { title, html, images? }")
+  }
+  const design = {
+    screens: body.screens.map((screen, i) => {
+      if (!screen || typeof screen !== "object") throw new HttpError(400, `screens[${i}] must be an object`)
+      const clean = {
+        title: text(screen.title, `screens[${i}].title`, 120, true),
+        html: designPath(screen.html, `screens[${i}].html`, true),
+      }
+      if (screen.images !== undefined) {
+        if (!Array.isArray(screen.images) || screen.images.length > 6) throw new HttpError(400, `screens[${i}].images must be a list of at most 6`)
+        clean.images = screen.images.map((img, j) => designPath(img, `screens[${i}].images[${j}]`, true))
+      }
+      return clean
+    }),
+  }
+  if (body.note !== undefined) design.note = designPath(body.note, "note", true)
+  return design
+}
+
 // ---------------------------------------------------------------- routes
 async function handle(req, res, port) {
   const url = new URL(req.url, "http://localhost")
@@ -266,6 +302,18 @@ async function handle(req, res, port) {
 
   if (req.method === "GET" && route === "/api/health") return send(res, 200, { ok: true, board: true, port, root: ROOT })
   if (req.method === "GET" && route === "/api/board") return send(res, 200, await readBoard())
+
+  const d = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/design$/)
+  if (d && req.method === "PUT") {
+    const design = cleanDesign(await readJson(req))
+    const saved = await updateBoard((board) => {
+      const item = findItem(board, d[1])
+      item.design = design
+      touch(item)
+      return item.design
+    })
+    return send(res, 200, saved)
+  }
 
   const m = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/(comments|status|attachments)$/)
   if (m && req.method === "POST") {

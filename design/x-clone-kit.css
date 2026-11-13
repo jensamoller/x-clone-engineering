@@ -1,0 +1,247 @@
+/*
+ * X clone design kit — the app's look for mockups, in plain CSS.
+ *
+ * The same file is in every track (product, engineering, large codebase). Mockups in
+ * docs/designs/ link it, so a screen drawn by /design looks like the app without any app code.
+ * Colours are the app's own (src/frontend/src/index.css): three themes on <html data-theme>,
+ * "light", "dim" and "dark". With no data-theme, the page follows the system: light, or dark
+ * when the browser asks for dark (a screenshot taken with a dark colour scheme).
+ *
+ * Classes are listed in design/README.md. Keep this file the same in every track.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f7f9f9;
+  --text-primary: #0f1419;
+  --text-secondary: #536471;
+  --border: #eff3f4;
+  --accent: #1d9bf0;
+  --accent-foreground: #ffffff;
+  --destructive: #f4212e;
+  --success: #00ba7c;
+  --note-bg: #fff8db;
+  --note-border: #f5d565;
+  --note-text: #5c4500;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg-primary: #000000;
+    --bg-secondary: #16181c;
+    --text-primary: #e7e9ea;
+    --text-secondary: #71767b;
+    --border: #2f3336;
+    --note-bg: #2b2410;
+    --note-border: #6b5a1e;
+    --note-text: #f5d565;
+  }
+}
+
+[data-theme="dim"] {
+  color-scheme: dark;
+  --bg-primary: #15202b;
+  --bg-secondary: #1e2732;
+  --text-primary: #f7f9f9;
+  --text-secondary: #8b98a5;
+  --border: #38444d;
+  --note-bg: #2b2410;
+  --note-border: #6b5a1e;
+  --note-text: #f5d565;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-primary: #000000;
+  --bg-secondary: #16181c;
+  --text-primary: #e7e9ea;
+  --text-secondary: #71767b;
+  --border: #2f3336;
+  --note-bg: #2b2410;
+  --note-border: #6b5a1e;
+  --note-text: #f5d565;
+}
+
+/* A theme set on any element (a frame showing dark next to light) themes its text too. */
+[data-theme] { color: var(--text-primary); background-color: var(--bg-primary); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+button { font: inherit; }
+
+/* ---------- Layout: nav rail | main column (600px) | sidebar ---------- */
+.xc-app { display: flex; min-height: 100vh; justify-content: center; }
+.xc-nav {
+  position: sticky; top: 0; height: 100vh; width: 256px; flex-shrink: 0;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+  padding: 16px 8px; border-right: 1px solid var(--border);
+}
+.xc-nav-items { display: flex; flex-direction: column; gap: 4px; }
+.xc-nav-item {
+  position: relative; display: flex; align-items: center; gap: 16px;
+  padding: 10px 12px; border-radius: 9999px; color: var(--text-secondary); font-size: 17px;
+}
+.xc-nav-item.active { color: var(--text-primary); font-weight: 700; }
+.xc-nav-item .xc-count { position: absolute; left: 26px; top: 4px; }
+.xc-logo { font-size: 26px; font-weight: 800; padding: 6px 12px; color: var(--text-primary); }
+.xc-main { width: 600px; max-width: 100%; min-height: 100vh; border-right: 1px solid var(--border); border-left: 1px solid var(--border); }
+.xc-aside { width: 350px; padding: 12px 24px; display: flex; flex-direction: column; gap: 16px; }
+.xc-header {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 24px;
+  min-height: 53px; padding: 0 16px; background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
+  backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+}
+.xc-header h1 { font-size: 20px; font-weight: 800; margin: 0; }
+.xc-header .xc-sub { font-size: 13px; color: var(--text-secondary); }
+.xc-back { font-size: 20px; color: var(--text-primary); }
+
+/* Narrower screens: icon-only rail, then a bottom tab bar on phones (like the app). */
+@media (max-width: 1260px) { .xc-nav { width: 68px; align-items: center; } .xc-nav-item .xc-label, .xc-nav .xc-btn-label { display: none; } }
+@media (max-width: 1000px) { .xc-aside { display: none; } }
+@media (max-width: 700px) {
+  .xc-app { flex-direction: column; }
+  .xc-nav {
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: 53px; width: 100%; z-index: 5;
+    flex-direction: row; justify-content: space-around; padding: 0; border-right: 0;
+    border-top: 1px solid var(--border); background: var(--bg-primary);
+  }
+  .xc-nav-items { flex-direction: row; justify-content: space-around; width: 100%; }
+  .xc-nav .xc-logo, .xc-nav .xc-nav-footer { display: none; }
+  .xc-main { width: 100%; border: 0; padding-bottom: 60px; }
+}
+
+/* ---------- Layout, v1 (the engineering starter): top bar over one 600px column ---------- */
+.xc-page { min-height: 100vh; display: flex; flex-direction: column; }
+.xc-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--border); }
+.xc-brand { font-size: 18px; font-weight: 700; }
+.xc-column { width: 100%; max-width: 600px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 0; }
+.xc-brand { white-space: nowrap; }
+/* Labels with a phone version: <span class="xc-long">Light</span><span class="xc-short">L</span>. */
+.xc-short { display: none; }
+@media (max-width: 700px) {
+  .xc-topbar { padding: 12px 16px; } .xc-column { padding: 16px 0; } .xc-hide-phone { display: none; }
+  .xc-long { display: none; } .xc-short { display: inline; }
+}
+
+.xc-segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.xc-segmented button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px; font-size: 14px; cursor: pointer; }
+.xc-segmented button + button { border-left: 1px solid var(--border); }
+.xc-segmented button.on { background: var(--bg-secondary); color: var(--text-primary); font-weight: 600; }
+
+.xc-auth-card { width: 100%; max-width: 384px; display: flex; flex-direction: column; gap: 24px; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
+.xc-auth-card h1 { font-size: 20px; font-weight: 700; margin: 0; }
+.xc-alert { padding: 8px 12px; border-radius: 6px; font-size: 14px; color: var(--destructive); background: color-mix(in srgb, var(--destructive) 10%, transparent); }
+.xc-alert.info { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.xc-composer { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.xc-composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--border); margin-top: 8px; }
+.xc-counter { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.xc-counter.over { color: var(--destructive); font-weight: 700; }
+.xc-replies { padding-left: 32px; background: color-mix(in srgb, var(--bg-secondary) 60%, transparent); border-bottom: 1px solid var(--border); }
+.xc-replies .xc-tweet:last-child { border-bottom: 0; }
+
+/* ---------- Content ---------- */
+.xc-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.xc-tab { flex: 1; text-align: center; padding: 16px 0; color: var(--text-secondary); font-weight: 500; position: relative; }
+.xc-tab.active { color: var(--text-primary); font-weight: 700; }
+.xc-tab.active::after { content: ""; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 56px; height: 4px; border-radius: 2px; background: var(--accent); }
+
+.xc-tweet { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.xc-tweet-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.xc-byline { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.xc-name { font-weight: 700; color: var(--text-primary); }
+.xc-handle, .xc-meta { color: var(--text-secondary); font-size: 14px; }
+.xc-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.xc-media { margin-top: 10px; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; background: var(--bg-secondary); aspect-ratio: 16 / 9; }
+.xc-actions { display: flex; justify-content: space-between; max-width: 425px; margin-top: 10px; color: var(--text-secondary); font-size: 13px; }
+.xc-actions .on-like { color: #f91880; }
+.xc-actions .on-retweet { color: var(--success); }
+
+.xc-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.xc-row.unread { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.xc-grow { flex: 1; min-width: 0; }
+.xc-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.xc-avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 40px; height: 40px; border-radius: 9999px; background: var(--bg-secondary);
+  color: var(--text-primary); font-weight: 600; font-size: 14px;
+}
+.xc-avatar.sm { width: 32px; height: 32px; font-size: 12px; }
+.xc-avatar.lg { width: 64px; height: 64px; font-size: 22px; }
+.xc-avatar.bot { background: var(--accent); color: var(--accent-foreground); }
+
+.xc-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer;
+  min-height: 36px; padding: 0 16px; border-radius: 9999px; font-weight: 700; font-size: 15px;
+  background: var(--accent); color: var(--accent-foreground);
+}
+.xc-btn.lg { min-height: 52px; padding: 0 32px; font-size: 17px; width: 100%; }
+.xc-btn.outline { background: transparent; color: var(--text-primary); border: 1px solid var(--border); }
+.xc-btn.dark { background: var(--text-primary); color: var(--bg-primary); }
+.xc-btn.ghost { background: transparent; color: var(--accent); }
+.xc-btn.danger { background: transparent; color: var(--destructive); border: 1px solid var(--destructive); }
+.xc-btn[disabled], .xc-btn.disabled { opacity: 0.5; cursor: default; }
+
+.xc-field { display: flex; flex-direction: column; gap: 6px; }
+.xc-label { font-size: 13px; color: var(--text-secondary); }
+.xc-input, .xc-textarea {
+  width: 100%; padding: 12px 14px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-primary); color: var(--text-primary); font: inherit;
+}
+.xc-input:focus, .xc-input.focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.xc-input.invalid { border-color: var(--destructive); }
+.xc-textarea { min-height: 96px; resize: none; border: 0; padding: 4px 0; font-size: 20px; }
+.xc-hint { font-size: 13px; color: var(--text-secondary); }
+.xc-error { font-size: 13px; color: var(--destructive); }
+
+.xc-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
+  padding: 0 5px; border-radius: 9999px; background: var(--accent); color: var(--accent-foreground);
+  font-size: 11px; font-weight: 700;
+}
+.xc-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 9999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; }
+.xc-card { background: var(--bg-secondary); border-radius: 16px; padding: 12px 16px; }
+.xc-card h2 { font-size: 20px; font-weight: 800; margin: 0 0 8px; }
+.xc-empty { padding: 48px 32px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.xc-empty h2 { font-size: 31px; font-weight: 800; margin: 0; line-height: 1.1; }
+.xc-empty p { color: var(--text-secondary); margin: 0 0 12px; }
+.xc-banner { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--accent); text-align: center; }
+.xc-toast { display: inline-block; padding: 12px 16px; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); font-size: 15px; }
+.xc-skeleton { background: var(--bg-secondary); border-radius: 6px; height: 12px; }
+.xc-spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); margin: 24px auto; }
+.xc-divider { height: 1px; background: var(--border); }
+.xc-stack { display: flex; flex-direction: column; gap: 12px; }
+.xc-inline { display: flex; align-items: center; gap: 8px; }
+.xc-pad { padding: 16px; }
+.xc-center { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.xc-panel { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px; }
+
+/* Icons: a small inline SVG (stroke="currentColor") inside .xc-icon. */
+.xc-icon { width: 24px; height: 24px; display: inline-flex; flex-shrink: 0; }
+.xc-icon svg { width: 100%; height: 100%; }
+.xc-icon.sm { width: 18px; height: 18px; }
+
+/* ---------- Designer extras: not part of the app ---------- */
+/* .xc-note: an annotation on the mockup ("Tapping here opens…"). */
+.xc-note {
+  display: block; margin: 8px 16px; padding: 8px 12px; border-radius: 6px; font-size: 13px;
+  background: var(--note-bg); border: 1px dashed var(--note-border); color: var(--note-text);
+}
+/* .xc-frames / .xc-frame: several states of one screen side by side, each labelled. */
+.xc-frames { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; align-items: flex-start; }
+.xc-frame { width: 600px; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-primary); }
+.xc-frame > .xc-frame-label { display: block; padding: 6px 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); background: var(--bg-secondary); border-bottom: 1px solid var(--border); }
+.xc-frame.phone { width: 390px; }

@@ -10,8 +10,12 @@ the board.
   PRD (`R1…` Must Have, `N1…` Nice to Have, `NF1…` non-functional), the epics and one stories file
   per epic. Every epic and story heading has a `**Work Item:** [XC-n](…)` key.
   `docs/handoff/x-clone-v3-handoff.md` records which version of the stories this is.
-- **Never edit the story, epic or PRD text.** It belongs to the product owner. A wrong or missing
-  story is a question for the product owner, not an edit here.
+- `docs/designs/<EPIC>/` holds each epic's design, from the product team's `/design`: a design note
+  and one HTML mockup per screen, styled by `design/x-clone-kit.css` (the app's look). Each ticket's
+  `design` on the board names its screens. Build what the design shows (screens, states, wording);
+  where a design and its story disagree, the story wins: say so in the hand-over.
+- **Never edit the story, epic, PRD or design text.** It belongs to the product owner. A wrong or
+  missing story or screen is a question for the product owner, not an edit here.
 - The board is `board.html`, served live by `board-server.mjs` (`pnpm board`, port in
   `.board-server.json`, default 4000). Its six states are **New → In Progress → In Review → In QA
   → In Acceptance → Done**. Change a ticket only through the server's API

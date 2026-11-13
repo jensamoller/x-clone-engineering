@@ -5,7 +5,7 @@
 > better value than buying API credits. The Free plan isn't enough.
 
 The X Clone engineering workshop. The backlog is ready: ten user stories in four epics, with the
-PRD behind them, are in `docs/` and on the team's board, all in **New**. Like a developer joining
+PRD behind them and a design for every screen, are in `docs/` and on the team's board, all in **New**. Like a developer joining
 the team, you take it from there.
 
 You build Claude Code skills that take a story to **In Acceptance** on their own. They write a
@@ -83,8 +83,10 @@ x-clone-engineering/
   workshop.html            ← the workshop guide
   board.html               ← the team's board
   board-server.mjs         ← its server: live updates, comments, acceptance, an API for tools
+  design/                  ← the design kit: the app's look for mockups (same in every track)
   docs/
     ideas/ prds/ epics/ stories/   ← the PRD, epics and stories (x-clone-v3); never edit the story text
+    designs/                       ← a design per epic: a note and an HTML mockup per screen
     tracker/board-data.js          ← the board's data
     handoff/                       ← which version of the stories this is
   src/frontend/            ← the app you'll work on
