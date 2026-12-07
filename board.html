@@ -758,9 +758,7 @@
       .runbar .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 20px; padding: 3px; background: var(--bg-secondary); }
       .runbar .tabs button { border: none; background: none; padding: 4px 14px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
       .runbar .tabs button[aria-pressed="true"] { background: var(--primary); color: #fff; }
-      .runbar form { display: inline-flex; gap: 6px; align-items: center; }
-      .runbar form[hidden], .runbar button[hidden] { display: none; }
-      .runbar form input { font: inherit; font-size: 0.84rem; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text); width: 200px; }
+      .runbar .run-pill[hidden] { display: none; }
       .pipe { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 18px; box-shadow: var(--shadow); }
       .pipe[hidden] { display: none; }
       .pipe h3 { margin: 0 0 10px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
@@ -780,6 +778,11 @@
       .st.now { border-color: var(--primary); background: var(--primary-bg); box-shadow: 0 0 0 2px var(--primary-border); }
       .st.now .n::before { content: "● "; color: var(--primary); }
       .st.skipped { opacity: 0.5; }
+      .st.human { border-style: dashed; }
+      .st.human .grp::after { content: " · a person"; }
+      .st.human.now { border-color: #b07d3a; background: var(--warning-bg); box-shadow: 0 0 0 2px var(--warning-border); }
+      .st.human.now .n::before { content: "● "; color: #b07d3a; }
+      .st.human.now .bar i { background: #b07d3a; }
       .overall { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.82rem; color: var(--text-secondary); }
       .overall .track { flex: 1; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; display: flex; }
       .overall .track i { display: block; height: 100%; }
@@ -1508,11 +1511,14 @@
         { id: "epics", label: "Epics", group: "Discovery", eta: 4 },
         { id: "stories", label: "Stories", group: "Discovery", eta: 4 },
         { id: "design", label: "Design", group: "Design", eta: 6 },
-        { id: "check", label: "Your check", group: "PO", eta: 5 },
+        { id: "check", label: "Your check", group: "PO", eta: 5, human: true },
         { id: "progress", label: "In Progress", group: "Factory", eta: 14, status: "In Progress" },
         { id: "review", label: "In Review", group: "Factory", eta: 6, status: "In Review" },
         { id: "qa", label: "In QA", group: "Factory", eta: 8, status: "In QA" },
+        // After the factory: waiting for the PO. Timed, but not part of the ETA (people decide when).
+        { id: "accept", label: "Acceptance", group: "PO", eta: 15, status: "In Acceptance", human: true, final: true },
       ];
+      const HUMAN_COLOR = "#b07d3a";
       const GROUP_COLOR = { Discovery: "#8a9bb5", Design: "#9c8fd0", PO: "#5c8a5e", Factory: "#cc785c" };
       const STATUS_COLOR = { "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
       const ORDER = { New: 0, "In Progress": 1, "In Review": 2, "In QA": 3, "In Acceptance": 4, Done: 5 };
@@ -1697,10 +1703,13 @@
         }
         const reached = focus ? reachedAt(focus.key) : NaN;
         const finished = ok(reached) && ok(m.progress);
-        const active = stages.filter((s) => s.state !== "skipped");
+        const active = stages.filter((s) => s.state !== "skipped" && !s.final);
         const remaining = finished ? 0 : active.reduce((n, s) =>
           n + (s.state === "done" ? 0 : s.state === "now" ? Math.max(0, s.eta - s.took) : s.eta), 0);
-        const nowStage = stages.find((s) => s.state === "now");
+        const nowStage = stages.find((s) => s.state === "now" && !s.final);
+        // Time the work sat waiting for a person: your check, and your acceptance.
+        const waiting = stages.filter((s) => s.human && (s.state === "done" || s.state === "now"))
+          .reduce((n, s) => n + (s.took || 0), 0);
         const over = nowStage ? Math.max(0, nowStage.took - nowStage.eta) : 0;
         const elapsed = (finished ? reached : nowMs) - start;
         const etaTotal = active.reduce((n, s) => n + s.eta, 0);
@@ -1708,7 +1717,7 @@
         const accepted = focus && columnOf(focus) === "Done";
         return {
           run, start, slug, focus, epic: epics[0] || null, stories, stages, finished, reached, accepted,
-          remaining, over, elapsed, etaTotal, nowStage, storyRows,
+          remaining, over, elapsed, etaTotal, nowStage, storyRows, waiting,
           factory: finished ? reached - m.progress : null,
           costUsd: Math.round(storyRows.reduce((n, r) => n + r.costUsd, 0) * 100) / 100,
           turns: storyRows.reduce((n, r) => n + r.turns, 0),
@@ -1730,6 +1739,7 @@
           costUsd: r.costUsd,
           turns: r.turns,
           sentBack: r.sentBack,
+          waiting: Math.round(r.waiting / 1000),
           stories: r.storyRows,
         };
       }
@@ -1762,55 +1772,6 @@
           tabs.appendChild(b);
         });
         bar.appendChild(tabs);
-        const form = el("form");
-        form.hidden = true;
-        const input = el("input");
-        input.setAttribute("aria-label", "Run name");
-        const go = el("button", "btn primary", "Save");
-        go.type = "submit";
-        const cancel = el("button", "btn", "Cancel");
-        cancel.type = "button";
-        form.append(input, go, cancel);
-        const save = el("button", "btn", "Save run…");
-        save.type = "button";
-        save.id = "saveRun";
-        const fresh = el("button", "btn", "New run…");
-        fresh.type = "button";
-        let mode = "save";
-        const open = (m) => {
-          mode = m;
-          const r = currentData ? computeRun(currentData, Date.now()) : null;
-          input.value = m === "save" ? (r ? r.run.name : "") : "";
-          input.placeholder = m === "save" ? "Name this run, e.g. After Parts 2–3" : "New run's name, e.g. Baseline";
-          go.textContent = m === "save" ? "Save" : "Start";
-          form.hidden = false;
-          save.hidden = fresh.hidden = true;
-          input.focus();
-        };
-        const close = () => { form.hidden = true; save.hidden = fresh.hidden = false; };
-        save.addEventListener("click", () => open("save"));
-        fresh.addEventListener("click", () => open("new"));
-        cancel.addEventListener("click", close);
-        form.addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const name = input.value.trim();
-          if (!name) return input.focus();
-          try {
-            if (mode === "new") {
-              await api("/api/run", { name });
-            } else {
-              const r = computeRun(currentData, Date.now());
-              if (!r) throw new Error("There's no run to save yet.");
-              await api("/api/runs", { name, summary: summarize(r) });
-              runsFetchedAt = 0;
-            }
-            close();
-            await refreshTiming();
-          } catch (err) {
-            notify(err.message);
-          }
-        });
-        bar.append(form, save, fresh);
         controls.appendChild(bar);
       }
 
@@ -1818,14 +1779,9 @@
         const pill = document.getElementById("runName");
         const info = document.getElementById("runInfo");
         if (!pill || !info) return;
-        const save = document.getElementById("saveRun");
-        if (save) save.disabled = !r;
         info.replaceChildren();
-        if (!r) {
-          pill.textContent = "No run yet";
-          info.textContent = "Start one before the brief (New run…), or it starts by itself when discovery writes its first idea file.";
-          return;
-        }
+        pill.hidden = !r;
+        if (!r) return;
         pill.textContent = "Run: " + r.run.name;
         const add = (label, value) => {
           if (info.childNodes.length) info.appendChild(document.createTextNode(" · "));
@@ -1834,6 +1790,7 @@
         };
         add("started", clock(r.start));
         if (r.finished) add("done in", mins(r.elapsed));
+        if (r.waiting >= MIN) add("waited for people", mins(r.waiting));
         if (r.run.saved) info.appendChild(document.createTextNode(" · saved ✓"));
         else {
           add("elapsed", mins(r.elapsed));
@@ -1877,6 +1834,13 @@
         const steps = el("div", "steps");
         steps.appendChild(step("Run", "Brief", "done", "started " + clock(r.start), 100));
         r.stages.forEach((s) => {
+          if (s.human) {
+            const text = s.state === "now" ? "waiting · " + mins(s.took)
+              : s.state === "done" ? (s.final ? "accepted · " : "waited ") + mins(s.took)
+              : s.state === "skipped" ? "not in this run" : "you";
+            return steps.appendChild(step(s.group, s.label, "human " + (s.state === "pending" ? "" : s.state), text,
+              s.state === "done" ? 100 : s.state === "now" ? Math.min(100, (s.took / s.eta) * 100) : 0));
+          }
           if (s.state === "skipped") return steps.appendChild(step(s.group, s.label, "skipped", "not in this run", 0));
           if (s.state === "done") return steps.appendChild(step(s.group, s.label, "done", mins(s.took) + " · ETA " + mins(s.eta).replace(" min", ""), 100));
           if (s.state === "now") {
@@ -1887,18 +1851,17 @@
           }
           steps.appendChild(step(s.group, s.label, "", "ETA ~" + mins(s.eta), 0));
         });
-        const acc = r.accepted ? ["done", "accepted"] : r.finished ? ["now", "waiting for you"] : ["", "you"];
-        steps.appendChild(step("PO", "Acceptance", acc[0], acc[1], r.accepted ? 100 : 0));
         pipe.appendChild(steps);
         const overall = el("div", "overall");
         overall.appendChild(el("span", null, "Overall"));
         const track = el("div", "track");
-        const whole = r.elapsed + r.remaining || 1;
+        const acceptWait = r.stages.find((s) => s.final);
+        const whole = (r.elapsed + r.remaining + (acceptWait && acceptWait.took ? acceptWait.took : 0)) || 1;
         r.stages.forEach((s) => {
           if (!(s.state === "done" || s.state === "now") || !s.took) return;
           const i = el("i");
           i.style.width = (s.took / whole) * 100 + "%";
-          i.style.background = r.finished ? "var(--success)" : GROUP_COLOR[s.group];
+          i.style.background = s.human ? HUMAN_COLOR : r.finished ? "var(--success)" : GROUP_COLOR[s.group];
           i.title = s.label + ": " + mins(s.took);
           track.appendChild(i);
         });
@@ -1909,10 +1872,12 @@
           const diff = r.elapsed - r.etaTotal;
           right.appendChild(document.createTextNode(" · " + mins(Math.abs(diff)) + (diff <= 0 ? " under" : " over") + " ETA"));
           right.appendChild(el("span", "done-check", "✓"));
+          if (r.waiting >= MIN) right.appendChild(document.createTextNode(" · waited for people " + mins(r.waiting)));
         } else {
           right.appendChild(el("b", null, "~" + mins(r.remaining) + " remaining"));
+          const human = r.stages.find((s) => s.human && s.state === "now");
           right.appendChild(document.createTextNode(" · " + Math.round((r.elapsed / whole) * 100) + "% of ETA · " +
-            (r.over ? "running " + mins(r.over) + " over" : "on track")));
+            (human ? "waiting for you (" + human.label.toLowerCase() + ")" : r.over ? "running " + mins(r.over) + " over" : "on track")));
           const spin = el("span", "spin");
           spin.setAttribute("aria-hidden", "true");
           // Redrawn every few seconds: start the turn where the last one was, so it spins smoothly.
@@ -2028,19 +1993,25 @@
       function renderMetrics(r) {
         const root = el("div", "metrics");
         root.id = "metrics";
-        const live = r ? { id: "live", name: r.run.name + " (this run)", saved: r.run.started, summary: summarize(r) } : null;
-        const all = savedRunsList.concat(live ? [live] : []);
+        // The current run once: its saved copy when it has been saved, else as it stands now.
+        const currentId = r ? r.run.saved || "live" : null;
+        const all = savedRunsList.map((x) => (x.id === currentId ? { ...x, name: x.name + " (this run)" } : x));
+        if (r && !r.run.saved) all.push({ id: "live", name: r.run.name + " (this run)", saved: new Date().toISOString(), summary: summarize(r) });
         if (!all.length) {
           root.appendChild(el("div", "notice",
-            "No runs yet. Start one with New run… before the brief; save it when the story reaches In Acceptance. Two saved runs can be compared here."));
+            "No runs yet. A run starts by itself when discovery starts, and is saved by itself when its story is accepted. Two runs can then be compared here."));
           return root;
         }
         if (!compareSel || compareSel.some((id) => !all.find((x) => x.id === id))) {
+          // By default: this run against the run before it.
           const ids = all.map((x) => x.id);
-          compareSel = ids.slice(-2);
+          const mine = currentId && ids.includes(currentId) ? currentId : ids[ids.length - 1];
+          const other = ids.filter((id) => id !== mine).pop();
+          compareSel = other ? [other, mine] : [mine];
         }
+        // The older run is the baseline (A), the newer one is compared with it (B).
         const chosen = compareSel.map((id) => all.find((x) => x.id === id)).filter(Boolean)
-          .sort((a, b) => String(a.saved).localeCompare(String(b.saved)));
+          .sort((a, b) => String((a.summary || {}).started || a.saved).localeCompare(String((b.summary || {}).started || b.saved)));
         const [A, B] = chosen.length === 2 ? chosen : [null, chosen[0]];
         const a = A && A.summary, b = B.summary;
         const kpis = el("div", "kpis");
@@ -2062,8 +2033,8 @@
         const t = (s) => mins(s * 1000);
         kpi("Brief → In Acceptance", b.total, a && a.total, t);
         kpi("Factory, first story", b.factory, a && a.factory, t);
+        kpi("Waiting for people", ok(b.waiting) ? b.waiting : NaN, a && a.waiting, t);
         kpi("Cost (factory)", b.costUsd || NaN, a && (a.costUsd || NaN), (v) => "$" + Math.round(v));
-        kpi("Sent back", b.sentBack, a && a.sentBack, (v) => String(v));
         root.appendChild(kpis);
 
         const charts = el("div", "charts");
@@ -2075,13 +2046,13 @@
           const s2 = el("span"); const i2 = el("i"); i2.style.background = "var(--primary)"; s2.append(i2, B.name); l.appendChild(s2);
           return l;
         };
-        const barRow = (label, va, vb, max, labelWidth) => {
+        const barRow = (label, va, vb, max, labelWidth, human) => {
           const row = el("div", "row");
           if (labelWidth) row.style.gridTemplateColumns = labelWidth + " 1fr 120px";
           row.appendChild(el("span", null, label));
           const bars = el("div", "bars");
           if (A) { const i = el("i"); i.style.width = (ok(va) ? (va / max) * 100 : 0) + "%"; i.style.background = "#bdbdbd"; bars.appendChild(i); }
-          const j = el("i"); j.style.width = (ok(vb) ? (vb / max) * 100 : 0) + "%"; j.style.background = "var(--primary)"; bars.appendChild(j);
+          const j = el("i"); j.style.width = (ok(vb) ? (vb / max) * 100 : 0) + "%"; j.style.background = human ? HUMAN_COLOR : "var(--primary)"; bars.appendChild(j);
           row.appendChild(bars);
           const num = el("span", "num");
           if (A) num.appendChild(document.createTextNode((ok(va) ? t(va).replace(" min", "") : "—") + " → "));
@@ -2096,7 +2067,13 @@
         const stageVals = STAGES.map((s) => [s, a && a.stages ? a.stages[s.id] : NaN, b.stages ? b.stages[s.id] : NaN])
           .filter(([, va, vb]) => ok(va) || ok(vb));
         const max1 = Math.max(1, ...stageVals.flatMap(([, va, vb]) => [va, vb].filter(ok)));
-        stageVals.forEach(([s, va, vb]) => p1.appendChild(barRow(s.label, va, vb, max1)));
+        stageVals.forEach(([s, va, vb]) => p1.appendChild(barRow(s.human ? s.label + " (a person)" : s.label, va, vb, max1, null, s.human)));
+        if (stageVals.some(([s]) => s.human)) {
+          const note = el("p", "sub");
+          note.style.marginTop = "10px";
+          note.textContent = "Amber steps are the work waiting for a person: that's where people, not the factory, set the pace.";
+          p1.appendChild(note);
+        }
         if (!stageVals.length) p1.appendChild(el("p", "sub", "No step has finished yet."));
         charts.appendChild(p1);
         const p2 = el("div", "panel");
@@ -2114,13 +2091,52 @@
         charts.appendChild(p2);
         root.appendChild(charts);
 
+        // Machine time against waiting-for-people time, one bar per run: where the bottleneck is.
+        const pw = el("div", "panel");
+        pw.style.marginTop = "18px";
+        pw.appendChild(el("h3", null, "The factory's time and the time it waited for people"));
+        pw.appendChild(el("p", "sub", "From the brief to Done. Waiting is your check before the build, and your acceptance after it."));
+        const lg = el("div", "legend");
+        [["var(--primary)", "Claude working"], [HUMAN_COLOR, "Waiting for a person"]].forEach(([c, label]) => {
+          const sp = el("span"); const ic = el("i"); ic.style.background = c; sp.append(ic, label); lg.appendChild(sp);
+        });
+        pw.appendChild(lg);
+        const split = (x) => {
+          const st = (x && x.summary && x.summary.stages) || {};
+          const wait = (st.check || 0) + (st.accept || 0);
+          const work = Object.entries(st).filter(([k]) => k !== "check" && k !== "accept").reduce((n, [, v]) => n + (ok(v) ? v : 0), 0);
+          return [work, wait];
+        };
+        const pair = (A ? [A, B] : [B]).map((x) => [x, ...split(x)]);
+        const max3 = Math.max(1, ...pair.map(([, w, h]) => w + h));
+        pair.forEach(([x, work, wait]) => {
+          const row = el("div", "row");
+          row.style.gridTemplateColumns = "190px 1fr 200px";
+          row.appendChild(el("span", null, x.name));
+          const bar = el("div");
+          bar.style.display = "flex";
+          bar.style.height = "14px";
+          bar.style.borderRadius = "3px";
+          bar.style.overflow = "hidden";
+          bar.style.background = "var(--border)";
+          [[work, "var(--primary)"], [wait, HUMAN_COLOR]].forEach(([v, c]) => {
+            const i = el("i"); i.style.display = "block"; i.style.width = (v / max3) * 100 + "%"; i.style.background = c; bar.appendChild(i);
+          });
+          row.appendChild(bar);
+          const num = el("span", "num");
+          num.textContent = t(work) + " working · " + t(wait) + " waiting";
+          row.appendChild(num);
+          pw.appendChild(row);
+        });
+        root.appendChild(pw);
+
         const p3 = el("div", "panel");
         p3.style.marginTop = "18px";
         p3.appendChild(el("h3", null, "Runs"));
-        p3.appendChild(el("p", "sub", "Saved in docs/tracker/runs/ on this machine, and used for the ETAs. Tick two to compare."));
+        p3.appendChild(el("p", "sub", "Saved by themselves in docs/tracker/runs/ on this machine when a story is accepted, and used for the ETAs. Tick two to compare."));
         const table = el("table", "runs");
         const head = el("tr");
-        ["", "Run", "When", "Brief → Acceptance", "Factory", "Stories", "Cost"].forEach((c) => head.appendChild(el("th", null, c)));
+        ["", "Run", "When", "Brief → Acceptance", "Factory", "Waiting for people", "Stories", "Cost"].forEach((c) => head.appendChild(el("th", null, c)));
         table.appendChild(head);
         all.slice().reverse().forEach((x) => {
           const tr = el("tr");
@@ -2145,6 +2161,7 @@
             : ""));
           tr.appendChild(el("td", null, ok(s.total) ? t(s.total) : "not finished"));
           tr.appendChild(el("td", null, ok(s.factory) ? t(s.factory) : "—"));
+          tr.appendChild(el("td", null, ok(s.waiting) ? t(s.waiting) : "—"));
           tr.appendChild(el("td", null, String((s.stories || []).length)));
           tr.appendChild(el("td", null, s.costUsd ? "$" + s.costUsd.toFixed(2) : "—"));
           table.appendChild(tr);
