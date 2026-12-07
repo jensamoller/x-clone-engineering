@@ -18,6 +18,9 @@ the board.
   (`POST /api/items/<KEY>/status`, `/comments`, `/attachments`), never by editing
   `docs/tracker/board-data.js` while the server runs. Skills never move a ticket to **Done**:
   acceptance is a person's decision on the board.
+- The server also times every run (`docs/tracker/timing.json`): each move with its time, shown as a
+  run pipeline with ETAs, a line on each story card and a Metrics view; saved runs go to
+  `docs/tracker/runs/`. Both are gitignored and owned by the server: never edit them.
 - NF requirements that no story covers (in x-clone-v3: NF5–NF8) are constraints on every story.
 
 ## End-to-end tests (Playwright)

@@ -24,6 +24,19 @@
  *        Without a role (older tools) any move is allowed except to Done, which only a PO makes.
  *        An epic's status can't be set: it follows its stories.
  *   POST /api/items/:key/attachments?name=…  raw file body → { path } under docs/qa/<KEY>/
+ *   PUT  /api/items/:key/design   {note?, screens: [{title, html, images?}]}  → the ticket's design
+ *        (from /design: paths under docs/designs/, the HTML must exist; replaces the old one)
+ *
+ * Timing (how long each step takes, for the board's run pipeline and Metrics view):
+ *   GET  /api/timing                         { now, timing }: every ticket's moves with times, when each
+ *        discovery file (docs/ideas, prds, epics, stories, designs) first appeared, and the current run.
+ *        Reading it also notices changes made straight in the files (a sync, a new idea file).
+ *   POST /api/run                            { name } → starts a new run (the clock for the pipeline)
+ *   POST /api/items/:key/stats               { seconds, costUsd?, turns?, label? } → a factory run's numbers
+ *   GET  /api/runs                           saved runs, oldest first
+ *   POST /api/runs                           { name, summary } → saves a run to docs/tracker/runs/
+ *   Timing lives in docs/tracker/timing.json and docs/tracker/runs/, next to the board data, never
+ *   inside it, so a sync can't drop it. Both are this machine's measurements: gitignored.
  *
  * Every write re-reads docs/tracker/board-data.js, applies one change and atomically replaces the
  * file, one write at a time — so humans on the board and AI tools never overwrite each other.
@@ -45,6 +58,10 @@ const ROOT = path.resolve(argValue("--root") ?? path.dirname(fileURLToPath(impor
 const DATA_FILE = path.join(ROOT, "docs", "tracker", "board-data.js")
 const QA_DIR = path.join(ROOT, "docs", "qa")
 const STATE_FILE = path.join(ROOT, ".board-server.json")
+const TIMING_FILE = path.join(ROOT, "docs", "tracker", "timing.json")
+const RUNS_DIR = path.join(ROOT, "docs", "tracker", "runs")
+// Discovery's outputs, in pipeline order. A file's first appearance marks the end of its stage.
+const WATCHED = ["docs/ideas", "docs/prds", "docs/epics", "docs/stories", "docs/designs"]
 const FIRST_PORT = Number(argValue("--port") ?? process.env.BOARD_PORT ?? 4000)
 const STATUSES = ["New", "In Progress", "In Review", "In QA", "In Acceptance", "Done"]
 // Who may move a ticket where. board.html has the same table; keep them identical.
@@ -72,6 +89,7 @@ const PREFIX = "window.BOARD = "
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
@@ -120,17 +138,128 @@ async function writeBoard(board) {
   await fsp.rename(tmp, DATA_FILE) // atomic: readers never see a half-written file
 }
 
-// One write at a time, each on a fresh read of the file.
+// One write at a time (board or timing), each on a fresh read of the file.
 let queue = Promise.resolve()
+function serial(job) {
+  const run = queue.then(job)
+  queue = run.catch(() => {})
+  return run
+}
 function updateBoard(change) {
-  const run = queue.then(async () => {
+  return serial(async () => {
     const board = await readBoard()
     const result = change(board)
     await writeBoard(board)
     return result
   })
-  queue = run.catch(() => {})
-  return run
+}
+
+// ---------------------------------------------------------------- timing
+const isoNow = () => new Date().toISOString()
+
+async function readTiming() {
+  try {
+    const t = JSON.parse(await fsp.readFile(TIMING_FILE, "utf8"))
+    if (t && typeof t === "object") return { run: null, files: {}, items: {}, ...t }
+  } catch {}
+  return { run: null, files: {}, items: {} }
+}
+
+async function writeTiming(timing) {
+  const tmp = `${TIMING_FILE}.${process.pid}.tmp`
+  await fsp.writeFile(tmp, JSON.stringify(timing, null, 2) + "\n", "utf8")
+  await fsp.rename(tmp, TIMING_FILE)
+}
+
+function updateTiming(change) {
+  return serial(async () => {
+    const timing = await readTiming()
+    const result = await change(timing)
+    if (result !== false) await writeTiming(timing)
+    return timing
+  })
+}
+
+const itemTiming = (timing, key) => (timing.items[key] ??= { history: [] })
+
+// Every markdown file under the watched folders (designs one folder deep), with its mtime.
+async function watchedFiles() {
+  const found = []
+  async function walk(rel, depth) {
+    let entries = []
+    try {
+      entries = await fsp.readdir(path.join(ROOT, rel), { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue
+      const child = rel + "/" + e.name
+      if (e.isDirectory() && depth > 0) await walk(child, depth - 1)
+      else if (e.isFile() && e.name.endsWith(".md")) {
+        const stat = await fsp.stat(path.join(ROOT, child)).catch(() => null)
+        if (stat) found.push([child, stat.mtimeMs])
+      }
+    }
+  }
+  for (const dir of WATCHED) await walk(dir, dir === "docs/designs" ? 1 : 0)
+  return found
+}
+
+// Catch up with changes made straight in the files: new discovery files, tickets synced by hand,
+// a status edited without the API. Moves made through the API are recorded exactly when they happen.
+async function reconcile() {
+  const board = await readBoard().catch(() => ({ items: [] }))
+  const files = await watchedFiles()
+  return updateTiming((timing) => {
+    let changed = false
+    const nowMs = Date.now()
+    for (const [rel, mtime] of files) {
+      if (timing.files[rel]) continue
+      const at = new Date(Math.min(mtime, nowMs)).toISOString()
+      timing.files[rel] = at
+      changed = true
+      // A new idea file with no run going: discovery has started, so the clock starts with it.
+      if (!timing.run && rel.startsWith("docs/ideas/") && nowMs - mtime < 10 * 60 * 1000) {
+        timing.run = { name: "Run " + now().replace("T", " "), started: at, auto: true }
+      }
+    }
+    for (const item of board.items || []) {
+      if (!item || typeof item.key !== "string") continue
+      const status = statusOf(item.status) ?? "New"
+      const rec = itemTiming(timing, item.key)
+      const last = rec.history[rec.history.length - 1]
+      if (!last || last.status !== status) {
+        rec.history.push({ status, at: isoNow(), by: last ? "file" : "seen" })
+        changed = true
+      }
+      if (item.design && !rec.design) {
+        rec.design = isoNow()
+        changed = true
+      }
+    }
+    return changed
+  })
+}
+
+function slugName(name) {
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "run"
+}
+
+async function savedRuns() {
+  let names = []
+  try {
+    names = (await fsp.readdir(RUNS_DIR)).filter((n) => n.endsWith(".json"))
+  } catch {
+    return []
+  }
+  const runs = []
+  for (const n of names) {
+    try {
+      runs.push(JSON.parse(await fsp.readFile(path.join(RUNS_DIR, n), "utf8")))
+    } catch {}
+  }
+  return runs.sort((a, b) => String(a.saved).localeCompare(String(b.saved)))
 }
 
 function findItem(board, key) {
@@ -225,7 +354,8 @@ async function readJson(req) {
   }
 }
 
-// Static files: only board.html and files under docs/, never dotfiles, never outside the repo.
+// Static files: only board.html, files under docs/ and the design kit (design/), never dotfiles,
+// never outside the repo.
 async function serveStatic(res, urlPath) {
   let requested
   try {
@@ -237,7 +367,7 @@ async function serveStatic(res, urlPath) {
   // Checks run on the RESOLVED path, so "docs/../CLAUDE.md" can't sneak past them.
   const rel = path.relative(ROOT, full).split(path.sep).join("/")
   const inside = full.startsWith(ROOT + path.sep)
-  const allowed = rel === "board.html" || rel.startsWith("docs/")
+  const allowed = rel === "board.html" || rel.startsWith("docs/") || rel.startsWith("design/")
   const hidden = rel.split("/").some((part) => part.startsWith("."))
   if (!inside || !allowed || hidden) throw new HttpError(404, "Not found")
   const type = TYPES[path.extname(full).toLowerCase()]
@@ -253,6 +383,38 @@ async function serveStatic(res, urlPath) {
   fs.createReadStream(full).pipe(res)
 }
 
+// A design from /design: every path relative to the repo, under docs/designs/, no "..".
+function designPath(value, field, mustExist) {
+  const rel = text(value, field, 300, true).replace(/\\/g, "/")
+  if (!rel.startsWith("docs/designs/") || rel.split("/").some((part) => part === ".." || part.startsWith("."))) {
+    throw new HttpError(400, `${field} must be a path under docs/designs/`)
+  }
+  if (mustExist && !fs.existsSync(path.join(ROOT, rel))) throw new HttpError(400, `${field}: ${rel} doesn't exist`)
+  return rel
+}
+
+function cleanDesign(body) {
+  if (!body || typeof body !== "object" || !Array.isArray(body.screens) || body.screens.length === 0 || body.screens.length > 30) {
+    throw new HttpError(400, "design needs screens: a list of 1 to 30 { title, html, images? }")
+  }
+  const design = {
+    screens: body.screens.map((screen, i) => {
+      if (!screen || typeof screen !== "object") throw new HttpError(400, `screens[${i}] must be an object`)
+      const clean = {
+        title: text(screen.title, `screens[${i}].title`, 120, true),
+        html: designPath(screen.html, `screens[${i}].html`, true),
+      }
+      if (screen.images !== undefined) {
+        if (!Array.isArray(screen.images) || screen.images.length > 6) throw new HttpError(400, `screens[${i}].images must be a list of at most 6`)
+        clean.images = screen.images.map((img, j) => designPath(img, `screens[${i}].images[${j}]`, true))
+      }
+      return clean
+    }),
+  }
+  if (body.note !== undefined) design.note = designPath(body.note, "note", true)
+  return design
+}
+
 // ---------------------------------------------------------------- routes
 async function handle(req, res, port) {
   const url = new URL(req.url, "http://localhost")
@@ -266,8 +428,52 @@ async function handle(req, res, port) {
 
   if (req.method === "GET" && route === "/api/health") return send(res, 200, { ok: true, board: true, port, root: ROOT })
   if (req.method === "GET" && route === "/api/board") return send(res, 200, await readBoard())
+  if (req.method === "GET" && route === "/api/timing") return send(res, 200, { now: isoNow(), timing: await reconcile() })
+  if (req.method === "GET" && route === "/api/runs") return send(res, 200, await savedRuns())
+  if (req.method === "POST" && route === "/api/run") {
+    const body = await readJson(req)
+    const name = text(body.name, "name", 60, true)
+    const timing = await updateTiming((t) => {
+      t.run = { name, started: isoNow() }
+    })
+    return send(res, 201, timing.run)
+  }
+  if (req.method === "POST" && route === "/api/runs") {
+    const raw = await readBody(req, 64 * 1024)
+    let body
+    try {
+      body = JSON.parse(raw.toString("utf8") || "{}")
+    } catch {
+      throw new HttpError(400, "Body must be JSON")
+    }
+    const name = text(body.name, "name", 60, true)
+    if (!body.summary || typeof body.summary !== "object") throw new HttpError(400, "summary is required")
+    const saved = isoNow()
+    const id = slugName(name) + "-" + saved.slice(0, 16).replace(/[-:T]/g, "")
+    const run = { id, name, saved, summary: body.summary }
+    await fsp.mkdir(RUNS_DIR, { recursive: true })
+    await fsp.writeFile(path.join(RUNS_DIR, id + ".json"), JSON.stringify(run, null, 2) + "\n", "utf8")
+    return send(res, 201, run)
+  }
 
-  const m = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/(comments|status|attachments)$/)
+  const d = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/design$/)
+  if (d && req.method === "PUT") {
+    const design = cleanDesign(await readJson(req))
+    const saved = await updateBoard((board) => {
+      const item = findItem(board, d[1])
+      item.design = design
+      touch(item)
+      return item.design
+    })
+    await updateTiming((t) => {
+      const rec = itemTiming(t, d[1])
+      if (rec.design) return false
+      rec.design = isoNow()
+    })
+    return send(res, 200, saved)
+  }
+
+  const m = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/(comments|status|attachments|stats)$/)
   if (m && req.method === "POST") {
     const [, key, action] = m
 
@@ -341,7 +547,43 @@ async function handle(req, res, port) {
         }
         return item
       })
+      const by = author || role
+      await updateTiming((t) => {
+        const rec = itemTiming(t, key)
+        const last = rec.history[rec.history.length - 1]
+        if (last && last.status === status) return false
+        const entry = { status, at: isoNow() }
+        if (by) entry.by = by
+        if (role) entry.role = role
+        rec.history.push(entry)
+        // No run going and the build starts (engineering has no discovery): the clock starts here.
+        if (!t.run && status === "In Progress") t.run = { name: "Run " + now().replace("T", " "), started: entry.at, auto: true }
+      })
       return send(res, 200, updated)
+    }
+
+    if (action === "stats") {
+      const body = await readJson(req)
+      const num = (v, field, max) => {
+        if (v === undefined || v === null || v === "") return undefined
+        const n = Number(v)
+        if (!Number.isFinite(n) || n < 0 || n > max) throw new HttpError(400, `${field} must be a number from 0 to ${max}`)
+        return n
+      }
+      const stat = { at: isoNow(), seconds: num(body.seconds, "seconds", 1e6) }
+      if (stat.seconds === undefined) throw new HttpError(400, "seconds is required")
+      const cost = num(body.costUsd, "costUsd", 1e4)
+      const turns = num(body.turns, "turns", 1e5)
+      if (cost !== undefined) stat.costUsd = Math.round(cost * 100) / 100
+      if (turns !== undefined) stat.turns = Math.round(turns)
+      const label = text(body.label, "label", 80)
+      if (label) stat.label = label
+      findItem(await readBoard(), key)
+      await updateTiming((t) => {
+        const rec = itemTiming(t, key)
+        ;(rec.stats ??= []).push(stat)
+      })
+      return send(res, 201, stat)
     }
 
     if (action === "attachments") {

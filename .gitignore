@@ -9,3 +9,7 @@
 
 # QA evidence videos and images, served by the board server from disk
 docs/qa/
+
+# Board timing (how long each step took) and saved runs: this machine's measurements
+docs/tracker/timing.json
+docs/tracker/runs/

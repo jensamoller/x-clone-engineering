@@ -370,6 +370,69 @@
         color: #b3261e;
       }
 
+      .design-screen {
+        margin-top: 10px;
+      }
+
+      .design-screen-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 0.8rem;
+        margin-bottom: 4px;
+      }
+
+      .design-screen-head span {
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .design-screen-head a {
+        white-space: nowrap;
+        font-size: 0.75rem;
+      }
+
+      .design-preview {
+        display: block;
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: #fff;
+      }
+
+      .design-preview iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1280px;
+        height: 800px;
+        border: 0;
+        transform-origin: 0 0;
+        pointer-events: none;
+      }
+
+      .design-images {
+        display: grid;
+        grid-template-columns: 3fr 1fr;
+        gap: 6px;
+        align-items: start;
+      }
+
+      .design-images img {
+        width: 100%;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+      }
+
+      .design-note {
+        margin-top: 8px;
+        font-size: 0.8rem;
+      }
+
       .attachment video,
       .attachment img {
         display: block;
@@ -686,6 +749,79 @@
         justify-content: flex-end;
         margin-top: 12px;
       }
+
+      /* ---------------------------------------------------------------- timing: run bar, pipeline, card line, Metrics */
+      .runbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 0.86rem; color: var(--text-secondary); }
+      .runbar .run-pill { border: 1px solid var(--primary-border); background: var(--primary-bg); color: var(--primary); border-radius: 20px; padding: 3px 10px; font-weight: 600; }
+      .runbar b { color: var(--text); }
+      .runbar .spacer { flex: 1; }
+      .runbar .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 20px; padding: 3px; background: var(--bg-secondary); }
+      .runbar .tabs button { border: none; background: none; padding: 4px 14px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
+      .runbar .tabs button[aria-pressed="true"] { background: var(--primary); color: #fff; }
+      .runbar form { display: inline-flex; gap: 6px; align-items: center; }
+      .runbar form[hidden], .runbar button[hidden] { display: none; }
+      .runbar form input { font: inherit; font-size: 0.84rem; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text); width: 200px; }
+      .pipe { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 18px; box-shadow: var(--shadow); }
+      .pipe[hidden] { display: none; }
+      .pipe h3 { margin: 0 0 10px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+      .pipe h3 em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 8px; }
+      .steps { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; }
+      @media (max-width: 1100px) { .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .st { border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; font-size: 0.76rem; line-height: 1.35; background: var(--bg-secondary); min-width: 0; }
+      .st .grp { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+      .st .n { font-weight: 700; color: var(--text); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .st .t { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .st .t.over { color: #b4483a; font-weight: 600; }
+      .st .bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 5px; overflow: hidden; }
+      .st .bar i { display: block; height: 100%; background: var(--primary); }
+      .st.done { border-color: rgba(92, 138, 94, 0.35); background: rgba(92, 138, 94, 0.07); }
+      .st.done .n::before { content: "✓ "; color: var(--success); }
+      .st.done .bar i { background: var(--success); }
+      .st.now { border-color: var(--primary); background: var(--primary-bg); box-shadow: 0 0 0 2px var(--primary-border); }
+      .st.now .n::before { content: "● "; color: var(--primary); }
+      .st.skipped { opacity: 0.5; }
+      .overall { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.82rem; color: var(--text-secondary); }
+      .overall .track { flex: 1; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; display: flex; }
+      .overall .track i { display: block; height: 100%; }
+      .overall b { color: var(--text); }
+      .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--primary-border); border-top-color: var(--primary); border-radius: 50%; vertical-align: -3px; margin-left: 6px; animation: board-spin 1s linear infinite; }
+      @keyframes board-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+      .done-check { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--success); color: #fff; font-size: 0.7rem; margin-left: 6px; vertical-align: -3px; }
+      .tk { margin: 8px 0 6px; font-size: 0.76rem; color: var(--text-secondary); line-height: 1.5; }
+      .tk:empty { display: none; }
+      .tk b { color: var(--text); }
+      .tk .seg { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--border); margin: 4px 0; }
+      .tk .seg i { display: block; height: 100%; }
+      .tk button { border: none; background: none; padding: 0; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; }
+      .eta { display: inline-block; border: 1px dashed var(--primary-border); color: var(--primary); border-radius: 10px; padding: 0 7px; font-weight: 600; font-size: 0.72rem; }
+      dialog.timeline { border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; width: min(600px, 92vw); background: var(--bg-card); color: var(--text); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15); }
+      dialog.timeline::backdrop { background: rgba(0, 0, 0, 0.25); }
+      dialog.timeline h2 { margin: 2px 0 10px; font-size: 1.1rem; }
+      .tl { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin: 10px 0; }
+      .tl th, .tl td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+      .tl .r { text-align: right; font-variant-numeric: tabular-nums; }
+      .good { color: var(--success); font-weight: 600; }
+      .bad { color: #b4483a; font-weight: 600; }
+      .metrics .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+      .metrics .kpi, .metrics .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+      .metrics .kpi .l { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
+      .metrics .kpi .v { font-size: 1.7rem; font-weight: 700; margin-top: 4px; }
+      .metrics .kpi .d { font-size: 0.84rem; margin-top: 2px; color: var(--text-secondary); }
+      .metrics .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+      @media (max-width: 900px) { .metrics .charts, .metrics .kpis { grid-template-columns: 1fr; } }
+      .metrics h3 { margin: 0 0 4px; font-size: 1rem; }
+      .metrics p.sub { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.84rem; }
+      .metrics .legend { display: flex; gap: 16px; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px; }
+      .metrics .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+      .metrics .row { display: grid; grid-template-columns: 150px 1fr 120px; align-items: center; gap: 10px; margin: 7px 0; font-size: 0.82rem; }
+      .metrics .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .metrics .bars { display: flex; flex-direction: column; gap: 3px; }
+      .metrics .bars i { display: block; height: 9px; border-radius: 2px; min-width: 2px; }
+      .metrics .num { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+      .metrics .num b { color: var(--text); }
+      .metrics table.runs { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+      .metrics table.runs td, .metrics table.runs th { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
     </style>
   </head>
   <body>
@@ -809,6 +945,16 @@
           card.appendChild(more);
         }
 
+        const screens = designScreens(item);
+        if (screens.length) card.appendChild(renderDesign(item, screens));
+
+        if (!isEpic) {
+          // Filled in by updateTiming(): time in this column, the next expected move, the factory's numbers.
+          const tk = el("div", "tk");
+          tk.dataset.timingKey = item.key;
+          card.appendChild(tk);
+        }
+
         const comments = Array.isArray(item.comments) ? item.comments : [];
         if (comments.length || serverOnline) card.appendChild(renderComments(item, comments, column));
 
@@ -826,6 +972,7 @@
           times.appendChild(el("span", "updates", "updated ×" + updates));
         }
         foot.appendChild(times);
+        if (screens.length) foot.appendChild(el("span", "comments-count", "🎨 " + screens.length));
         if (comments.length) {
           const videos = comments.reduce(
             (n, c) => n + (Array.isArray(c.attachments) ? c.attachments.filter((a) => a && a.type === "video").length : 0),
@@ -886,6 +1033,90 @@
           box.appendChild(link);
         }
         return box;
+      }
+
+      // ---------------------------------------------------------- designs (from /design)
+      // item.design = { note: "docs/designs/XC-3/design.md",
+      //                 screens: [{ title, html: "docs/designs/XC-3/sign-up.html", images: [png, …] }] }
+      function designScreens(item) {
+        const design = item.design && typeof item.design === "object" ? item.design : null;
+        const screens = design && Array.isArray(design.screens) ? design.screens : [];
+        return screens.filter((s) => s && typeof s === "object" && (safeUrl(s.html) || (Array.isArray(s.images) && s.images.length)));
+      }
+
+      // A live preview of the mockup: the page at 1280px wide, scaled down to the card. It loads
+      // only when someone opens the section, so live redraws don't reload a dozen pages.
+      function fillPreview(box) {
+        if (box.querySelector("iframe")) return;
+        const frame = el("iframe");
+        frame.src = box.dataset.src;
+        frame.title = box.dataset.title || "Design preview";
+        frame.loading = "lazy";
+        frame.tabIndex = -1;
+        box.appendChild(frame);
+        const fit = () => { frame.style.transform = "scale(" + box.clientWidth / 1280 + ")"; };
+        fit();
+        new ResizeObserver(fit).observe(box);
+      }
+
+      function renderDesign(item, screens) {
+        const section = el("details");
+        section.dataset.kind = "design";
+        section.appendChild(el("summary", null, "Design (" + screens.length + (screens.length === 1 ? " screen)" : " screens)")));
+        screens.forEach((screen) => {
+          const box = el("div", "design-screen");
+          const head = el("div", "design-screen-head");
+          head.appendChild(el("span", null, screen.title || "Screen"));
+          const html = safeUrl(screen.html);
+          if (html) {
+            const open = el("a", null, "Open ↗");
+            open.href = html;
+            open.target = "_blank";
+            open.rel = "noopener";
+            head.appendChild(open);
+          }
+          box.appendChild(head);
+          const images = (Array.isArray(screen.images) ? screen.images : []).map(safeUrl).filter(Boolean);
+          if (images.length) {
+            const grid = el("div", "design-images");
+            images.forEach((src) => {
+              const link = el("a");
+              link.href = src;
+              link.target = "_blank";
+              link.rel = "noopener";
+              const img = el("img");
+              img.src = src;
+              img.alt = (screen.title || "Screen") + " design";
+              img.loading = "lazy";
+              link.appendChild(img);
+              grid.appendChild(link);
+            });
+            box.appendChild(grid);
+          } else if (html) {
+            // The preview is a link too: a click opens the mockup full size.
+            const preview = el("a", "design-preview");
+            preview.href = html;
+            preview.target = "_blank";
+            preview.rel = "noopener";
+            preview.title = "Open " + (screen.title || "the screen") + " full size";
+            preview.dataset.src = html;
+            preview.dataset.title = screen.title || "";
+            box.appendChild(preview);
+          }
+          section.appendChild(box);
+        });
+        const note = safeUrl(item.design.note);
+        if (note) {
+          const link = el("a", "design-note", "Design note →");
+          link.href = note;
+          link.target = "_blank";
+          link.rel = "noopener";
+          section.appendChild(link);
+        }
+        section.addEventListener("toggle", () => {
+          if (section.open) section.querySelectorAll(".design-preview").forEach(fillPreview);
+        });
+        return section;
       }
 
       function renderComments(item, comments, column) {
@@ -1023,6 +1254,7 @@
           notice.id = "moveNotice";
           notice.setAttribute("role", "status");
           controls.appendChild(notice);
+          renderRunbar(controls);
         } else {
           live.textContent = "Read-only";
           live.className = "live";
@@ -1256,6 +1488,708 @@
         return card;
       }
 
+
+      // ---------------------------------------------------------------- timing
+      // How long each step takes, live: the run pipeline above the board, a line on each story card,
+      // a ticket's timeline, and the Metrics view that compares saved runs. The board server records
+      // the times (GET /api/timing); everything here is worked out from them, so it needs the server.
+      let timing = null;
+      let savedRunsList = [];
+      let runsFetchedAt = 0;
+      let currentData = null;
+      let view = store("board.view") === "metrics" ? "metrics" : "board";
+      let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
+      const MIN = 60000;
+      // The steps of a run, in order. eta is the default in minutes, until saved runs give a median.
+      const STAGES = [
+        { id: "idea", label: "Idea", group: "Discovery", eta: 4 },
+        { id: "prd", label: "PRD", group: "Discovery", eta: 8 },
+        { id: "epics", label: "Epics", group: "Discovery", eta: 4 },
+        { id: "stories", label: "Stories", group: "Discovery", eta: 4 },
+        { id: "design", label: "Design", group: "Design", eta: 6 },
+        { id: "check", label: "Your check", group: "PO", eta: 5 },
+        { id: "progress", label: "In Progress", group: "Factory", eta: 14, status: "In Progress" },
+        { id: "review", label: "In Review", group: "Factory", eta: 6, status: "In Review" },
+        { id: "qa", label: "In QA", group: "Factory", eta: 8, status: "In QA" },
+      ];
+      const GROUP_COLOR = { Discovery: "#8a9bb5", Design: "#9c8fd0", PO: "#5c8a5e", Factory: "#cc785c" };
+      const STATUS_COLOR = { "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
+      const ORDER = { New: 0, "In Progress": 1, "In Review": 2, "In QA": 3, "In Acceptance": 4, Done: 5 };
+      const toMs = (iso) => (iso ? Date.parse(iso) : NaN);
+      const ok = (n) => Number.isFinite(n);
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const clock = (t) => { const d = new Date(t); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); };
+      function mins(msv) {
+        const m = Math.max(0, Math.round(msv / MIN));
+        return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + pad2(m % 60);
+      }
+
+      // A step's ETA: the median of the saved runs that have it, else the default.
+      function etaOf(id) {
+        const vals = savedRunsList
+          .map((r) => r && r.summary && r.summary.stages && r.summary.stages[id])
+          .filter((v) => ok(v) && v > 0)
+          .sort((a, b) => a - b);
+        if (vals.length) {
+          const mid = Math.floor(vals.length / 2);
+          return (vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2) * 1000;
+        }
+        return STAGES.find((s) => s.id === id).eta * MIN;
+      }
+
+      function historyOf(key) {
+        const rec = timing && timing.items && timing.items[key];
+        return rec && Array.isArray(rec.history) ? rec.history : [];
+      }
+      function statsOf(key, from) {
+        const rec = timing && timing.items && timing.items[key];
+        const list = rec && Array.isArray(rec.stats) ? rec.stats : [];
+        return list.filter((s) => !ok(from) || toMs(s.at) >= from);
+      }
+      function firstEntry(key, status, from) {
+        const e = historyOf(key).find((x) => x.status === status && toMs(x.at) >= from);
+        return e ? toMs(e.at) : NaN;
+      }
+      // Time spent in each status from `from` until now.
+      function timeInStatuses(key, from, nowMs) {
+        const h = historyOf(key);
+        const out = {};
+        h.forEach((e, i) => {
+          const end = i + 1 < h.length ? toMs(h[i + 1].at) : nowMs;
+          const a = Math.max(toMs(e.at), from);
+          if (end > a) out[e.status] = (out[e.status] || 0) + (end - a);
+        });
+        return out;
+      }
+      // How often work went back to In Progress after review, QA or acceptance.
+      function sentBacks(key, from) {
+        let n = 0, prev = null;
+        historyOf(key).forEach((e) => {
+          if (toMs(e.at) >= from && e.status === "In Progress" && prev && ORDER[prev] > 1) n++;
+          prev = e.status;
+        });
+        return n;
+      }
+      // When the story last reached In Acceptance (or Done), if that's where it is now.
+      function reachedAt(key) {
+        const h = historyOf(key);
+        const last = h[h.length - 1];
+        if (!last || ORDER[last.status] < 4) return NaN;
+        for (let i = h.length - 1; i >= 0; i--) {
+          if (ORDER[h[i].status] < 4) return toMs(h[i + 1].at);
+        }
+        return toMs(h[0].at);
+      }
+
+      // One story's factory numbers: from first In Progress to In Acceptance (or now).
+      function storyNumbers(item, from, nowMs) {
+        const start = firstEntry(item.key, "In Progress", from);
+        if (!ok(start)) return null;
+        const reached = reachedAt(item.key);
+        const end = ok(reached) ? reached : nowMs;
+        const stats = statsOf(item.key, from);
+        const sum = (f) => stats.reduce((n, s) => n + (ok(s[f]) ? s[f] : 0), 0);
+        return {
+          key: item.key,
+          title: item.title || "",
+          seconds: Math.round((end - start) / 1000),
+          done: ok(reached),
+          sentBack: sentBacks(item.key, from),
+          costUsd: Math.round(sum("costUsd") * 100) / 100,
+          turns: sum("turns"),
+        };
+      }
+
+      // The current run, worked out from the recorded times.
+      function computeRun(data, nowMs) {
+        const run = timing && timing.run;
+        if (!run || !data) return null;
+        const start = toMs(run.started);
+        const files = Object.entries(timing.files || {})
+          .map(([p, at]) => [p, toMs(at)])
+          .filter(([, t]) => ok(t) && t >= start - 1000);
+        const ideas = files.filter(([p]) => /^docs\/ideas\/.+-idea\.md$/.test(p)).sort((a, b) => a[1] - b[1]);
+        const slug = ideas.length ? ideas[0][0].slice("docs/ideas/".length, -"-idea.md".length) : null;
+        const m = { start };
+        if (slug) {
+          const times = (test) => files.filter(([p]) => test(p)).map(([, t]) => t);
+          m.idea = ideas[0][1];
+          const prd = times((p) => p === "docs/prds/" + slug + "-prd.md");
+          const ep = times((p) => p === "docs/epics/" + slug + "-epics.md");
+          const st = times((p) => p.startsWith("docs/stories/" + slug + "-epic-") && p.endsWith("-stories.md"));
+          if (prd.length) m.prd = Math.min(...prd);
+          if (ep.length) m.epics = Math.min(...ep);
+          if (st.length) m.stories = Math.max(...st);
+        }
+        const items = data.items || [];
+        const keyNum = (k) => Number(String(k).split("-").pop()) || 0;
+        let epics = slug ? items.filter((i) => i.type === "Epic" && String(i.source || "").startsWith("docs/epics/" + slug + "-epics.md")) : [];
+        let stories = items.filter((i) => i.type !== "Epic" && epics.some((e) => e.key === i.parent));
+        if (!stories.length) {
+          // No discovery in this run (engineering): follow the first story the run started building.
+          const started = items
+            .filter((i) => i.type !== "Epic")
+            .map((i) => [i, firstEntry(i.key, "In Progress", start)])
+            .filter(([, t]) => ok(t))
+            .sort((a, b) => a[1] - b[1]);
+          if (started.length) {
+            const first = started[0][0];
+            epics = items.filter((i) => i.key === first.parent);
+            stories = first.parent ? items.filter((i) => i.type !== "Epic" && i.parent === first.parent) : [first];
+          }
+        }
+        stories = stories.slice().sort((a, b) => keyNum(a.key) - keyNum(b.key));
+        // Putting the stories on the board is part of the Stories step.
+        if (ok(m.stories)) {
+          const seen = stories.map((s) => toMs((historyOf(s.key)[0] || {}).at)).filter((t) => ok(t) && t >= start);
+          if (seen.length) m.stories = Math.max(m.stories, ...seen);
+        }
+        const begun = stories
+          .map((s) => [s, firstEntry(s.key, "In Progress", start)])
+          .filter(([, t]) => ok(t))
+          .sort((a, b) => a[1] - b[1]);
+        const focus = begun.length ? begun[0][0] : stories[0] || null;
+        let designBefore = false;
+        if (focus) {
+          const cands = [toMs(((timing.items || {})[focus.key] || {}).design)];
+          if (focus.parent) {
+            cands.push(toMs(((timing.items || {})[focus.parent] || {}).design));
+            cands.push(toMs((timing.files || {})["docs/designs/" + focus.parent + "/design.md"]));
+          }
+          designBefore = cands.some((t) => ok(t) && t < start);
+          const after = cands.filter((t) => ok(t) && t >= start);
+          if (after.length) m.design = Math.min(...after);
+          m.progress = firstEntry(focus.key, "In Progress", start);
+        }
+        const cur = focus ? columnOf(focus) : "New";
+        const inStatus = focus && ok(m.progress) ? timeInStatuses(focus.key, m.progress, nowMs) : {};
+        const noDiscovery = !slug && (ok(m.progress) || ok(m.design) || designBefore);
+        const ends = { idea: m.idea, prd: m.prd, epics: m.epics, stories: m.stories, design: m.design, check: m.progress };
+        let prev = start;
+        const stages = STAGES.map((st) => {
+          const out = { ...st, eta: etaOf(st.id), state: "pending", took: null };
+          if (st.status) {
+            const o = ORDER[st.status], co = ORDER[cur] ?? 0;
+            if (ok(m.progress) && co >= o) {
+              out.state = co > o ? "done" : "now";
+              out.took = inStatus[st.status] || 0;
+            }
+            return out;
+          }
+          const end = ends[st.id];
+          const skipped = (["idea", "prd", "epics", "stories"].includes(st.id) && noDiscovery) ||
+            (st.id === "design" && !ok(end) && (ok(m.progress) || designBefore));
+          if (skipped) out.state = "skipped";
+          else if (ok(end)) {
+            out.state = "done";
+            out.took = Math.max(0, end - prev);
+            prev = end;
+          }
+          out.from = prev;
+          return out;
+        });
+        // The first step not done yet is the one running now.
+        const firstOpen = stages.find((s) => s.state === "pending" || s.state === "now");
+        if (firstOpen && firstOpen.state === "pending" && !firstOpen.status) {
+          firstOpen.state = "now";
+          firstOpen.took = Math.max(0, nowMs - prev);
+        }
+        const reached = focus ? reachedAt(focus.key) : NaN;
+        const finished = ok(reached) && ok(m.progress);
+        const active = stages.filter((s) => s.state !== "skipped");
+        const remaining = finished ? 0 : active.reduce((n, s) =>
+          n + (s.state === "done" ? 0 : s.state === "now" ? Math.max(0, s.eta - s.took) : s.eta), 0);
+        const nowStage = stages.find((s) => s.state === "now");
+        const over = nowStage ? Math.max(0, nowStage.took - nowStage.eta) : 0;
+        const elapsed = (finished ? reached : nowMs) - start;
+        const etaTotal = active.reduce((n, s) => n + s.eta, 0);
+        const storyRows = stories.map((s) => storyNumbers(s, start, nowMs)).filter(Boolean);
+        const accepted = focus && columnOf(focus) === "Done";
+        return {
+          run, start, slug, focus, epic: epics[0] || null, stories, stages, finished, reached, accepted,
+          remaining, over, elapsed, etaTotal, nowStage, storyRows,
+          factory: finished ? reached - m.progress : null,
+          costUsd: Math.round(storyRows.reduce((n, r) => n + r.costUsd, 0) * 100) / 100,
+          turns: storyRows.reduce((n, r) => n + r.turns, 0),
+          sentBack: storyRows.reduce((n, r) => n + r.sentBack, 0),
+        };
+      }
+
+      // What a saved run keeps: seconds per step, and per story.
+      function summarize(r) {
+        const stages = {};
+        r.stages.forEach((s) => { if (s.state === "done") stages[s.id] = Math.round(s.took / 1000); });
+        return {
+          started: r.run.started,
+          slug: r.slug,
+          epic: r.epic ? r.epic.key + " · " + (r.epic.title || "") : null,
+          stages,
+          total: r.finished ? Math.round(r.elapsed / 1000) : null,
+          factory: r.factory !== null ? Math.round(r.factory / 1000) : null,
+          costUsd: r.costUsd,
+          turns: r.turns,
+          sentBack: r.sentBack,
+          stories: r.storyRows,
+        };
+      }
+
+      // ---------------------------------------------------------------- the run bar (header)
+      function renderRunbar(controls) {
+        const bar = el("div", "runbar");
+        bar.id = "runbar";
+        const pill = el("span", "run-pill");
+        pill.id = "runName";
+        const info = el("span");
+        info.id = "runInfo";
+        bar.appendChild(pill);
+        bar.appendChild(info);
+        bar.appendChild(el("span", "spacer"));
+        const tabs = el("span", "tabs");
+        tabs.setAttribute("role", "group");
+        tabs.setAttribute("aria-label", "View");
+        ["board", "metrics"].forEach((v) => {
+          const b = el("button", null, v === "board" ? "Board" : "Metrics");
+          b.type = "button";
+          b.dataset.view = v;
+          b.setAttribute("aria-pressed", String(view === v));
+          b.addEventListener("click", () => {
+            view = v;
+            store("board.view", v);
+            tabs.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.view === view)));
+            if (currentData) render(currentData);
+          });
+          tabs.appendChild(b);
+        });
+        bar.appendChild(tabs);
+        const form = el("form");
+        form.hidden = true;
+        const input = el("input");
+        input.setAttribute("aria-label", "Run name");
+        const go = el("button", "btn primary", "Save");
+        go.type = "submit";
+        const cancel = el("button", "btn", "Cancel");
+        cancel.type = "button";
+        form.append(input, go, cancel);
+        const save = el("button", "btn", "Save run…");
+        save.type = "button";
+        save.id = "saveRun";
+        const fresh = el("button", "btn", "New run…");
+        fresh.type = "button";
+        let mode = "save";
+        const open = (m) => {
+          mode = m;
+          const r = currentData ? computeRun(currentData, Date.now()) : null;
+          input.value = m === "save" ? (r ? r.run.name : "") : "";
+          input.placeholder = m === "save" ? "Name this run, e.g. After Parts 2–3" : "New run's name, e.g. Baseline";
+          go.textContent = m === "save" ? "Save" : "Start";
+          form.hidden = false;
+          save.hidden = fresh.hidden = true;
+          input.focus();
+        };
+        const close = () => { form.hidden = true; save.hidden = fresh.hidden = false; };
+        save.addEventListener("click", () => open("save"));
+        fresh.addEventListener("click", () => open("new"));
+        cancel.addEventListener("click", close);
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const name = input.value.trim();
+          if (!name) return input.focus();
+          try {
+            if (mode === "new") {
+              await api("/api/run", { name });
+            } else {
+              const r = computeRun(currentData, Date.now());
+              if (!r) throw new Error("There's no run to save yet.");
+              await api("/api/runs", { name, summary: summarize(r) });
+              runsFetchedAt = 0;
+            }
+            close();
+            await refreshTiming();
+          } catch (err) {
+            notify(err.message);
+          }
+        });
+        bar.append(form, save, fresh);
+        controls.appendChild(bar);
+      }
+
+      function updateRunbar(r) {
+        const pill = document.getElementById("runName");
+        const info = document.getElementById("runInfo");
+        if (!pill || !info) return;
+        const save = document.getElementById("saveRun");
+        if (save) save.disabled = !r;
+        info.replaceChildren();
+        if (!r) {
+          pill.textContent = "No run yet";
+          info.textContent = "Start one before the brief (New run…), or it starts by itself when discovery writes its first idea file.";
+          return;
+        }
+        pill.textContent = "Run: " + r.run.name;
+        const add = (label, value) => {
+          if (info.childNodes.length) info.appendChild(document.createTextNode(" · "));
+          info.appendChild(document.createTextNode(label + " "));
+          info.appendChild(el("b", null, value));
+        };
+        add("started", clock(r.start));
+        if (r.finished) add("done in", mins(r.elapsed));
+        else {
+          add("elapsed", mins(r.elapsed));
+          add("ETA In Acceptance", "~" + clock(Date.now() + r.remaining));
+        }
+      }
+
+      // ---------------------------------------------------------------- the run pipeline
+      function step(group, name, cls, text, fill, over) {
+        const box = el("div", "st " + cls);
+        box.appendChild(el("div", "grp", group));
+        box.appendChild(el("div", "n", name));
+        const t = el("div", "t" + (over ? " over" : ""), text);
+        t.title = text;
+        box.appendChild(t);
+        const bar = el("div", "bar");
+        const i = el("i");
+        i.style.width = Math.max(0, Math.min(100, fill)) + "%";
+        bar.appendChild(i);
+        box.appendChild(bar);
+        return box;
+      }
+
+      function renderPipeline(r) {
+        const pipe = document.getElementById("pipeline");
+        if (!pipe) return;
+        if (!r) {
+          pipe.hidden = true;
+          return;
+        }
+        pipe.hidden = false;
+        pipe.replaceChildren();
+        const h = el("h3", null, "Run pipeline" + (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
+        const best = savedRunsList.map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
+        const sub = r.finished
+          ? "brief → acceptance · done in " + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
+          : "brief → acceptance · " + mins(r.elapsed) + " so far · ETA ~" + mins(r.elapsed + r.remaining) +
+            (best.length ? " (best saved run: " + mins(Math.min(...best) * 1000) + ")" : "");
+        h.appendChild(el("em", null, sub));
+        pipe.appendChild(h);
+        const steps = el("div", "steps");
+        steps.appendChild(step("Run", "Brief", "done", "started " + clock(r.start), 100));
+        r.stages.forEach((s) => {
+          if (s.state === "skipped") return steps.appendChild(step(s.group, s.label, "skipped", "not in this run", 0));
+          if (s.state === "done") return steps.appendChild(step(s.group, s.label, "done", mins(s.took) + " · ETA " + mins(s.eta).replace(" min", ""), 100));
+          if (s.state === "now") {
+            const over = s.took > s.eta;
+            return steps.appendChild(step(s.group, s.label, "now",
+              over ? mins(s.took) + " · " + mins(s.took - s.eta) + " over" : mins(s.took).replace(" min", "") + " of ~" + mins(s.eta),
+              (s.took / s.eta) * 100, over));
+          }
+          steps.appendChild(step(s.group, s.label, "", "ETA ~" + mins(s.eta), 0));
+        });
+        const acc = r.accepted ? ["done", "accepted"] : r.finished ? ["now", "waiting for you"] : ["", "you"];
+        steps.appendChild(step("PO", "Acceptance", acc[0], acc[1], r.accepted ? 100 : 0));
+        pipe.appendChild(steps);
+        const overall = el("div", "overall");
+        overall.appendChild(el("span", null, "Overall"));
+        const track = el("div", "track");
+        const whole = r.elapsed + r.remaining || 1;
+        r.stages.forEach((s) => {
+          if (!(s.state === "done" || s.state === "now") || !s.took) return;
+          const i = el("i");
+          i.style.width = (s.took / whole) * 100 + "%";
+          i.style.background = r.finished ? "var(--success)" : GROUP_COLOR[s.group];
+          i.title = s.label + ": " + mins(s.took);
+          track.appendChild(i);
+        });
+        overall.appendChild(track);
+        const right = el("span");
+        if (r.finished) {
+          right.appendChild(el("b", null, "Done in " + mins(r.elapsed)));
+          const diff = r.elapsed - r.etaTotal;
+          right.appendChild(document.createTextNode(" · " + mins(Math.abs(diff)) + (diff <= 0 ? " under" : " over") + " ETA"));
+          right.appendChild(el("span", "done-check", "✓"));
+        } else {
+          right.appendChild(el("b", null, "~" + mins(r.remaining) + " remaining"));
+          right.appendChild(document.createTextNode(" · " + Math.round((r.elapsed / whole) * 100) + "% of ETA · " +
+            (r.over ? "running " + mins(r.over) + " over" : "on track")));
+          const spin = el("span", "spin");
+          spin.setAttribute("aria-hidden", "true");
+          // Redrawn every few seconds: start the turn where the last one was, so it spins smoothly.
+          spin.style.animationDelay = -(Date.now() % 1000) + "ms";
+          right.appendChild(spin);
+        }
+        overall.appendChild(right);
+        pipe.appendChild(overall);
+      }
+
+      // ---------------------------------------------------------------- a story card's line, and its timeline
+      const FACTORY_ETA = () => etaOf("progress") + etaOf("review") + etaOf("qa");
+      const ETA_FOR_STATUS = { "In Progress": "progress", "In Review": "review", "In QA": "qa" };
+      const NEXT_STATUS = { "In Progress": "In Review", "In Review": "In QA", "In QA": "In Acceptance" };
+
+      function fillCardTiming(box, nowMs) {
+        const key = box.dataset.timingKey;
+        const h = historyOf(key);
+        const first = h.find((e) => e.status === "In Progress");
+        box.replaceChildren();
+        if (!first) return;
+        const from = toMs(first.at);
+        const last = h[h.length - 1];
+        const reached = reachedAt(key);
+        const total = (ok(reached) ? reached : nowMs) - from;
+        const etaAll = FACTORY_ETA();
+        const line1 = el("div");
+        line1.appendChild(el("b", null, last.status));
+        if (last.status === "In Acceptance") line1.appendChild(document.createTextNode(" · waiting " + mins(nowMs - toMs(last.at))));
+        else if (last.status !== "Done") line1.appendChild(document.createTextNode(" · " + mins(nowMs - toMs(last.at))));
+        const id = ETA_FOR_STATUS[last.status];
+        if (id) {
+          line1.appendChild(document.createTextNode(" · "));
+          line1.appendChild(el("span", "eta", NEXT_STATUS[last.status] + " ~" + clock(toMs(last.at) + etaOf(id))));
+        }
+        box.appendChild(line1);
+        const seg = el("div", "seg");
+        const per = timeInStatuses(key, from, ok(reached) ? reached : nowMs);
+        ["In Progress", "In Review", "In QA"].forEach((s) => {
+          if (!per[s]) return;
+          const i = el("i");
+          i.style.width = (per[s] / Math.max(total, etaAll)) * 100 + "%";
+          i.style.background = STATUS_COLOR[s];
+          i.title = s + ": " + mins(per[s]);
+          seg.appendChild(i);
+        });
+        box.appendChild(seg);
+        const line3 = el("div");
+        const stats = statsOf(key);
+        const cost = stats.reduce((n, s) => n + (ok(s.costUsd) ? s.costUsd : 0), 0);
+        const turns = stats.reduce((n, s) => n + (ok(s.turns) ? s.turns : 0), 0);
+        line3.textContent = (ok(reached) ? "In Acceptance after " + mins(total) : mins(total).replace(" min", "") + " of ~" + mins(etaAll) + " to In Acceptance") +
+          (turns ? " · " + turns + " turns" : "") + (cost ? " · $" + cost.toFixed(2) : "") + " · ";
+        const more = el("button", null, "timeline");
+        more.type = "button";
+        more.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openTimeline(key);
+        });
+        line3.appendChild(more);
+        box.appendChild(line3);
+      }
+
+      function openTimeline(key) {
+        const item = currentData && currentData.items.find((i) => i.key === key);
+        let dlg = document.getElementById("timelineDlg");
+        if (!dlg) {
+          dlg = el("dialog", "timeline");
+          dlg.id = "timelineDlg";
+          dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+          document.body.appendChild(dlg);
+        }
+        dlg.replaceChildren();
+        const nowMs = Date.now();
+        dlg.appendChild(el("div", "key", key + " · Timeline"));
+        dlg.appendChild(el("h2", null, item ? item.title : key));
+        const table = el("table", "tl");
+        const head = el("tr");
+        ["Stage", "Entered", "Moved by", "Took", "ETA"].forEach((c, i) => head.appendChild(el("th", i > 2 ? "r" : null, c)));
+        table.appendChild(head);
+        const h = historyOf(key);
+        const rec = (timing && timing.items && timing.items[key]) || {};
+        const rows = h.map((e, i) => ({ ...e, end: i + 1 < h.length ? toMs(h[i + 1].at) : null }));
+        if (rec.design) rows.push({ status: "Design attached", at: rec.design, by: "/design", end: undefined });
+        rows.sort((a, b) => toMs(a.at) - toMs(b.at)).forEach((e) => {
+          const tr = el("tr");
+          const took = e.end === undefined ? null : (e.end ?? nowMs) - toMs(e.at);
+          const id = ETA_FOR_STATUS[e.status];
+          const eta = id ? etaOf(id) : null;
+          tr.appendChild(el("td", null, e.status + (e.end === null && took !== null ? " (now)" : "")));
+          tr.appendChild(el("td", null, clock(toMs(e.at))));
+          tr.appendChild(el("td", null, e.by === "seen" || e.by === "file" ? "(found in the file)" : e.by || ""));
+          tr.appendChild(el("td", "r", took === null ? "" : mins(took)));
+          tr.appendChild(el("td", "r" + (eta && took !== null ? (took <= eta ? " good" : " bad") : ""), eta ? mins(eta) : ""));
+          table.appendChild(tr);
+        });
+        dlg.appendChild(table);
+        const stats = statsOf(key);
+        if (stats.length) {
+          stats.forEach((s) => dlg.appendChild(el("p", "detail",
+            (s.label || "Factory run") + ": " + mins(s.seconds * 1000) + (ok(s.turns) ? " · " + s.turns + " turns" : "") +
+            (ok(s.costUsd) ? " · $" + s.costUsd.toFixed(2) : ""))));
+        }
+        dlg.appendChild(el("p", "detail", "ETA is the median of the saved runs for that step, or the guide's estimate until a run is saved."));
+        const close = el("button", "btn", "Close");
+        close.type = "button";
+        close.addEventListener("click", () => dlg.close());
+        dlg.appendChild(close);
+        if (!dlg.open) dlg.showModal();
+      }
+
+      // ---------------------------------------------------------------- Metrics
+      function renderMetrics(r) {
+        const root = el("div", "metrics");
+        root.id = "metrics";
+        const live = r ? { id: "live", name: r.run.name + " (this run)", saved: r.run.started, summary: summarize(r) } : null;
+        const all = savedRunsList.concat(live ? [live] : []);
+        if (!all.length) {
+          root.appendChild(el("div", "notice",
+            "No runs yet. Start one with New run… before the brief; save it when the story reaches In Acceptance. Two saved runs can be compared here."));
+          return root;
+        }
+        if (!compareSel || compareSel.some((id) => !all.find((x) => x.id === id))) {
+          const ids = all.map((x) => x.id);
+          compareSel = ids.slice(-2);
+        }
+        const chosen = compareSel.map((id) => all.find((x) => x.id === id)).filter(Boolean)
+          .sort((a, b) => String(a.saved).localeCompare(String(b.saved)));
+        const [A, B] = chosen.length === 2 ? chosen : [null, chosen[0]];
+        const a = A && A.summary, b = B.summary;
+        const kpis = el("div", "kpis");
+        const kpi = (label, value, base, fmt, lowerIsBetter = true) => {
+          const box = el("div", "kpi");
+          box.appendChild(el("div", "l", label));
+          box.appendChild(el("div", "v", ok(value) ? fmt(value) : "—"));
+          let d = A ? "no comparison yet" : "tick a second run to compare";
+          let cls = "d";
+          if (A && ok(value) && ok(base)) {
+            const diff = value - base;
+            const pct = base ? " (" + (diff > 0 ? "+" : "−") + Math.abs(Math.round((diff / base) * 100)) + "%)" : "";
+            d = (diff > 0 ? "+" : diff < 0 ? "−" : "±") + fmt(Math.abs(diff)) + pct + " vs " + A.name;
+            cls += diff === 0 ? "" : (diff < 0) === lowerIsBetter ? " good" : " bad";
+          }
+          box.appendChild(el("div", cls, d));
+          kpis.appendChild(box);
+        };
+        const t = (s) => mins(s * 1000);
+        kpi("Brief → In Acceptance", b.total, a && a.total, t);
+        kpi("Factory, first story", b.factory, a && a.factory, t);
+        kpi("Cost (factory)", b.costUsd || NaN, a && (a.costUsd || NaN), (v) => "$" + Math.round(v));
+        kpi("Sent back", b.sentBack, a && a.sentBack, (v) => String(v));
+        root.appendChild(kpis);
+
+        const charts = el("div", "charts");
+        const legend = () => {
+          const l = el("div", "legend");
+          if (A) {
+            const s1 = el("span"); const i1 = el("i"); i1.style.background = "#bdbdbd"; s1.append(i1, A.name); l.appendChild(s1);
+          }
+          const s2 = el("span"); const i2 = el("i"); i2.style.background = "var(--primary)"; s2.append(i2, B.name); l.appendChild(s2);
+          return l;
+        };
+        const barRow = (label, va, vb, max, labelWidth) => {
+          const row = el("div", "row");
+          if (labelWidth) row.style.gridTemplateColumns = labelWidth + " 1fr 120px";
+          row.appendChild(el("span", null, label));
+          const bars = el("div", "bars");
+          if (A) { const i = el("i"); i.style.width = (ok(va) ? (va / max) * 100 : 0) + "%"; i.style.background = "#bdbdbd"; bars.appendChild(i); }
+          const j = el("i"); j.style.width = (ok(vb) ? (vb / max) * 100 : 0) + "%"; j.style.background = "var(--primary)"; bars.appendChild(j);
+          row.appendChild(bars);
+          const num = el("span", "num");
+          if (A) num.appendChild(document.createTextNode((ok(va) ? t(va).replace(" min", "") : "—") + " → "));
+          num.appendChild(el("b", null, ok(vb) ? t(vb) : "—"));
+          row.appendChild(num);
+          return row;
+        };
+        const p1 = el("div", "panel");
+        p1.appendChild(el("h3", null, "Where the time went, per step"));
+        p1.appendChild(el("p", "sub", A ? "Comparing " + A.name + " with " + B.name + "." : "Save another run to compare against this one."));
+        p1.appendChild(legend());
+        const stageVals = STAGES.map((s) => [s, a && a.stages ? a.stages[s.id] : NaN, b.stages ? b.stages[s.id] : NaN])
+          .filter(([, va, vb]) => ok(va) || ok(vb));
+        const max1 = Math.max(1, ...stageVals.flatMap(([, va, vb]) => [va, vb].filter(ok)));
+        stageVals.forEach(([s, va, vb]) => p1.appendChild(barRow(s.label, va, vb, max1)));
+        if (!stageVals.length) p1.appendChild(el("p", "sub", "No step has finished yet."));
+        charts.appendChild(p1);
+        const p2 = el("div", "panel");
+        p2.appendChild(el("h3", null, "Each story, In Progress to In Acceptance"));
+        p2.appendChild(el("p", "sub", "Stories are matched by their order in the epic."));
+        p2.appendChild(legend());
+        const sa = (a && a.stories) || [], sb = b.stories || [];
+        const n = Math.max(sa.length, sb.length);
+        const max2 = Math.max(1, ...sa.concat(sb).map((x) => x.seconds));
+        for (let i = 0; i < n; i++) {
+          const x = sb[i] || sa[i];
+          p2.appendChild(barRow(x.key + " " + x.title, sa[i] ? sa[i].seconds : NaN, sb[i] ? sb[i].seconds : NaN, max2, "190px"));
+        }
+        if (!n) p2.appendChild(el("p", "sub", "No story has been built yet."));
+        charts.appendChild(p2);
+        root.appendChild(charts);
+
+        const p3 = el("div", "panel");
+        p3.style.marginTop = "18px";
+        p3.appendChild(el("h3", null, "Runs"));
+        p3.appendChild(el("p", "sub", "Saved in docs/tracker/runs/ on this machine, and used for the ETAs. Tick two to compare."));
+        const table = el("table", "runs");
+        const head = el("tr");
+        ["", "Run", "When", "Brief → Acceptance", "Factory", "Stories", "Cost"].forEach((c) => head.appendChild(el("th", null, c)));
+        table.appendChild(head);
+        all.slice().reverse().forEach((x) => {
+          const tr = el("tr");
+          const cell = el("td");
+          const box = el("input");
+          box.type = "checkbox";
+          box.checked = compareSel.includes(x.id);
+          box.setAttribute("aria-label", "Compare " + x.name);
+          box.addEventListener("change", () => {
+            compareSel = compareSel.filter((id) => id !== x.id);
+            if (box.checked) compareSel = compareSel.concat([x.id]).slice(-2);
+            if (!compareSel.length) compareSel = [x.id];
+            updateTiming();
+          });
+          cell.appendChild(box);
+          tr.appendChild(cell);
+          const s = x.summary || {};
+          tr.appendChild(el("td", null, x.name));
+          const when = new Date(toMs(s.started || x.saved));
+          tr.appendChild(el("td", null, ok(when.getTime())
+            ? when.getFullYear() + "-" + pad2(when.getMonth() + 1) + "-" + pad2(when.getDate()) + " " + clock(when)
+            : ""));
+          tr.appendChild(el("td", null, ok(s.total) ? t(s.total) : "not finished"));
+          tr.appendChild(el("td", null, ok(s.factory) ? t(s.factory) : "—"));
+          tr.appendChild(el("td", null, String((s.stories || []).length)));
+          tr.appendChild(el("td", null, s.costUsd ? "$" + s.costUsd.toFixed(2) : "—"));
+          table.appendChild(tr);
+        });
+        p3.appendChild(table);
+        root.appendChild(p3);
+        return root;
+      }
+
+      // ---------------------------------------------------------------- refresh
+      function updateTiming() {
+        const nowMs = Date.now();
+        const r = serverOnline && timing && currentData ? computeRun(currentData, nowMs) : null;
+        updateRunbar(r);
+        if (view === "metrics") {
+          const old = document.getElementById("metrics");
+          if (old && serverOnline) old.replaceWith(renderMetrics(r));
+          return;
+        }
+        renderPipeline(r);
+        document.querySelectorAll(".tk[data-timing-key]").forEach((box) => {
+          if (serverOnline && timing) fillCardTiming(box, nowMs);
+          else box.replaceChildren();
+        });
+      }
+
+      async function refreshTiming() {
+        if (!serverOnline) {
+          timing = null;
+          return updateTiming();
+        }
+        try {
+          const res = await fetch("/api/timing", { cache: "no-store" });
+          if (res.ok) timing = (await res.json()).timing;
+          if (Date.now() - runsFetchedAt > 30000) {
+            const rr = await fetch("/api/runs", { cache: "no-store" });
+            if (rr.ok) {
+              savedRunsList = await rr.json();
+              runsFetchedAt = Date.now();
+            }
+          }
+        } catch {
+          // the server went away: keep the last numbers until checkServer notices
+        }
+        updateTiming();
+      }
+
       // Last statuses seen, so a card that changes column can flash once.
       let lastColumns = new Map();
       // Epics start open; if someone closes them, this browser remembers it across reloads.
@@ -1268,6 +2202,7 @@
       })();
 
       function render(data) {
+        currentData = data;
         const items = data.items;
         const project = data.project || {};
         const epics = items.filter((i) => i.type === "Epic");
@@ -1284,6 +2219,13 @@
 
         if (items.length === 0) {
           showEmpty();
+          return;
+        }
+
+        if (view === "metrics" && serverOnline) {
+          board.replaceChildren(el("div", "metrics"));
+          board.firstChild.id = "metrics";
+          updateTiming();
           return;
         }
 
@@ -1313,6 +2255,12 @@
         );
 
         board.replaceChildren();
+
+        // The run pipeline: brief to acceptance, filled in by updateTiming() every few seconds.
+        const pipe = el("section", "pipe");
+        pipe.id = "pipeline";
+        pipe.hidden = true;
+        board.appendChild(pipe);
 
         if (epics.length) {
           // Open by default, so an epic's progress is visible while stories move; the reader's
@@ -1398,6 +2346,7 @@
           }
         }
 
+        updateTiming();
         highlightFromHash(false);
       }
 
@@ -1483,8 +2432,12 @@
         document.body.appendChild(script);
       }
 
-      checkServer().then(load);
+      checkServer().then(() => {
+        load();
+        refreshTiming();
+      });
       setInterval(() => checkServer().then(load), REFRESH_MS);
+      setInterval(refreshTiming, REFRESH_MS);
     </script>
   </body>
 </html>
