@@ -1499,6 +1499,7 @@
       let currentData = null;
       let view = store("board.view") === "metrics" ? "metrics" : "board";
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
+      let autoSaving = false;
       const MIN = 60000;
       // The steps of a run, in order. eta is the default in minutes, until saved runs give a median.
       const STAGES = [
@@ -1833,6 +1834,7 @@
         };
         add("started", clock(r.start));
         if (r.finished) add("done in", mins(r.elapsed));
+        if (r.run.saved) info.appendChild(document.createTextNode(" · saved ✓"));
         else {
           add("elapsed", mins(r.elapsed));
           add("ETA In Acceptance", "~" + clock(Date.now() + r.remaining));
@@ -2157,6 +2159,14 @@
         const nowMs = Date.now();
         const r = serverOnline && timing && currentData ? computeRun(currentData, nowMs) : null;
         updateRunbar(r);
+        // The story is accepted: save the run by itself, once, so Metrics has it with nobody clicking.
+        if (r && r.accepted && !r.run.saved && !autoSaving) {
+          autoSaving = true;
+          api("/api/runs", { name: r.run.name, summary: summarize(r), auto: true })
+            .then(() => { runsFetchedAt = 0; return refreshTiming(); })
+            .catch(() => {})
+            .finally(() => { autoSaving = false; });
+        }
         if (view === "metrics") {
           const old = document.getElementById("metrics");
           if (old && serverOnline) old.replaceWith(renderMetrics(r));

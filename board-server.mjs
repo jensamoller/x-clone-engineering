@@ -31,10 +31,12 @@
  *   GET  /api/timing                         { now, timing }: every ticket's moves with times, when each
  *        discovery file (docs/ideas, prds, epics, stories, designs) first appeared, and the current run.
  *        Reading it also notices changes made straight in the files (a sync, a new idea file).
- *   POST /api/run                            { name } → starts a new run (the clock for the pipeline)
+ *   POST /api/run                            { name } → starts a new run (the clock for the pipeline). The
+ *        .claude/hooks/run-clock.mjs hook calls it when a prompt starts /discovery, so nobody has to.
  *   POST /api/items/:key/stats               { seconds, costUsd?, turns?, label? } → a factory run's numbers
  *   GET  /api/runs                           saved runs, oldest first
- *   POST /api/runs                           { name, summary } → saves a run to docs/tracker/runs/
+ *   POST /api/runs                           { name, summary, auto? } → saves a run to docs/tracker/runs/.
+ *        The board saves the current run by itself when its story is accepted (auto: saved once).
  *   Timing lives in docs/tracker/timing.json and docs/tracker/runs/, next to the board data, never
  *   inside it, so a sync can't drop it. Both are this machine's measurements: gitignored.
  *
@@ -448,11 +450,21 @@ async function handle(req, res, port) {
     }
     const name = text(body.name, "name", 60, true)
     if (!body.summary || typeof body.summary !== "object") throw new HttpError(400, "summary is required")
+    const current = (await readTiming()).run
+    const forCurrent = current && current.started === body.summary.started
+    // An automatic save happens once per run, however many board tabs are open.
+    if (body.auto === true && forCurrent && current.saved) return send(res, 200, { id: current.saved, name: current.name })
     const saved = isoNow()
     const id = slugName(name) + "-" + saved.slice(0, 16).replace(/[-:T]/g, "")
     const run = { id, name, saved, summary: body.summary }
     await fsp.mkdir(RUNS_DIR, { recursive: true })
     await fsp.writeFile(path.join(RUNS_DIR, id + ".json"), JSON.stringify(run, null, 2) + "\n", "utf8")
+    if (forCurrent) {
+      await updateTiming((t) => {
+        if (!t.run || t.run.started !== body.summary.started) return false
+        t.run.saved = id
+      })
+    }
     return send(res, 201, run)
   }
 
