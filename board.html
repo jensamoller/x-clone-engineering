@@ -2163,6 +2163,9 @@
         } else entries = h.slice(lastNew + 1);
         // A story the board only ever saw in the file (seeded, or Done before the board ran) wasn't delivered here.
         if (!entries.length || entries.every((e) => e.by === "seen" || e.by === "file")) return null;
+        // A backlog that arrived already approved (engineering's, in Ready for Dev): its line starts at the
+        // first real move, not when the board first saw the file.
+        while (entries.length > 1 && (entries[0].by === "seen" || entries[0].by === "file")) entries = entries.slice(1);
         const rec = (timing.items || {})[item.key] || {};
         const cycleStart = toMs(entries[0].at);
         const designStart = toMs(rec.designStart);
