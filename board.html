@@ -909,15 +909,27 @@
       .llab.sel .n { text-decoration: underline dotted; text-decoration-color: var(--text-secondary); text-underline-offset: 3px; }
       /* The run's state: only a working machine moves the belt. */
       .lstate { display: inline-block; margin-right: 10px; padding: 2px 9px; border-radius: 10px; font-size: 0.72rem; letter-spacing: 0.02em; text-transform: none; font-weight: 700; vertical-align: 1px; }
-      .overall .await { color: #a77a12; font-weight: 600; }
       .lstate.running { background: var(--primary-bg); color: var(--primary); }
-      .lstate.waiting { background: rgba(215, 161, 42, 0.14); color: #a77a12; }
+      .lstate.waiting { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
       .lstate.done { background: rgba(92, 138, 94, 0.15); color: var(--success); }
       .lstate.failed { background: rgba(180, 72, 58, 0.12); color: #b4483a; }
       .line:not(.run-running) .lbelt::before { animation: none; }
       .line:not(.run-running) .larm { animation: none !important; }
-      .line.run-waiting .ls.human.now .lm, .line.run-waiting .ls.hop.now .lm { animation: l-wait 1.6s ease-in-out infinite; border-color: #d7a12a; border-style: solid; }
-      @keyframes l-wait { 50% { box-shadow: 0 0 0 5px rgba(215, 161, 42, 0.35); } }
+      /* On hold: a blue wash over the line, the station that needs a person lifted above it. */
+      .line.run-waiting .lfloor::after { content: ""; position: absolute; inset: 0; border-radius: 10px; background: rgba(59, 130, 246, 0.13); backdrop-filter: grayscale(0.55); -webkit-backdrop-filter: grayscale(0.55); pointer-events: none; z-index: 3; }
+      .line.run-waiting .ls.now { position: relative; z-index: 4; }
+      .line.run-waiting .ls.human.now .lm, .line.run-waiting .ls.hop.now .lm { animation: l-wait 1.6s ease-in-out infinite; border: 2px solid #3b82f6; background: #eef4ff; }
+      .line.run-waiting .ls.human.now .scr { background: transparent; color: #2563eb; font-weight: 700; }
+      .line.run-waiting .ls.now .lamp { background: #3b82f6; box-shadow: 0 0 7px #3b82f6; animation: none; }
+      @keyframes l-wait { 50% { box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.35); } }
+      .lhold { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 5; display: inline-flex; align-items: center; gap: 10px; padding: 5px 14px 5px 6px; border-radius: 20px; background: #2563eb; color: #fff; font-size: 0.82rem; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35); pointer-events: none; }
+      .lhold i { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; }
+      .lhold i::before, .lhold i::after { content: ""; width: 4px; height: 11px; border-radius: 1px; background: #2563eb; }
+      .line.run-waiting .llab.now .t { color: #2563eb; font-weight: 600; }
+      .line.run-waiting .llab.now .n::before { content: ""; display: inline-block; width: 3px; height: 9px; margin: 0 9px 0 1px; background: #2563eb; box-shadow: 5px 0 #2563eb; vertical-align: 0; }
+      .pz { display: inline-block; width: 3px; height: 9px; margin: 0 9px 0 1px; background: currentColor; box-shadow: 5px 0 currentColor; vertical-align: 0; }
+      .overall .await { color: #2563eb; font-weight: 600; }
+      .overall .pause-ic { margin-left: 10px; color: #2563eb; }
       .line.run-done .lfloor { background: linear-gradient(rgba(92, 138, 94, 0.10) 0 74%, rgba(92, 138, 94, 0.18) 74%); }
       .line.run-done .lbelt { background: #4c5a4c; }
       .line.run-done .ls.human.done:last-child .lm { border: 2px solid var(--success); background: rgba(92, 138, 94, 0.12); }
@@ -959,6 +971,8 @@
       .lside .file { font-family: ui-monospace, Menlo, monospace; font-size: 0.72rem; }
       .lside .hd { color: var(--text-secondary); }
       .lside a { display: inline-block; margin-top: 6px; color: var(--primary); }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .line.run-waiting .ls.human.now .lm, :root:not([data-theme="light"]) .line.run-waiting .ls.hop.now .lm { background: #172554; } :root:not([data-theme="light"]) .line.run-waiting .ls.human.now .scr, :root:not([data-theme="light"]) .lstate.waiting { color: #93b4f8; } }
+      :root[data-theme="dark"] .line.run-waiting .ls.human.now .lm { background: #172554; }
       @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lfloor { background: linear-gradient(#2a2623 0 74%, #221f1c 74%); } }
       :root[data-theme="dark"] .lfloor { background: linear-gradient(#2a2623 0 74%, #221f1c 74%); }
       @media (prefers-reduced-motion: reduce) { .line *, .line *::before, .ldr * { animation: none !important; transition: none !important; } }
@@ -2148,6 +2162,12 @@
         overall.appendChild(right);
         renderLine(r, pipe);
         pipe.insertBefore(overall, pipe.querySelector(".ldr"));
+        if (pipe.querySelector(".lstate.waiting")) {
+          const sp = overall.querySelector(".spin");
+          if (sp) sp.replaceWith(el("i", "pz pause-ic"));
+          const txt = [...overall.querySelectorAll("span")].pop();
+          if (txt) txt.classList.add("await");
+        }
       }
 
       // ---------------------------------------------------------------- the assembly line (a run's pipeline)
@@ -2263,7 +2283,8 @@
           runState === "done" ? "✓ Done" + (ok(doneAt) ? " · accepted " + clock(doneAt) : "")
           : runState === "failed" ? "⛔ Stopped · " + r.focus.key
           : runState === "running" ? "● Running · " + nowStation.label
-          : "⏸ Waiting · " + waitText);
+          : "On hold · " + waitText);
+        if (runState === "waiting") badge.prepend(el("i", "pz"));
         const title = pipe.querySelector("summary h3");
         if (title) title.insertBefore(badge, title.querySelector("em"));
         const line = el("div", "line run-" + runState);
@@ -2316,6 +2337,12 @@
           labs.appendChild(l);
         });
         floor.appendChild(mrow);
+        if (runState === "waiting") {
+          const hold = el("div", "lhold");
+          hold.appendChild(el("i"));
+          hold.appendChild(document.createTextNode("On hold · waiting for you: " + (nowStation ? nowStation.label : "approve a story")));
+          floor.appendChild(hold);
+        }
         // The work on the belt: a document stack until the PO's check, then the story's box.
         const lastDone = all.reduce((k, s, i) => (s.state === "done" ? i : k), 0);
         const at = r.accepted ? all.length - 1 : stopped ? all.findIndex((s) => s.id === "progress")
