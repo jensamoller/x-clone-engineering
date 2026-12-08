@@ -10,7 +10,7 @@
  * Without it, board.html still opens straight from disk, read-only.
  *
  * API (JSON, 127.0.0.1 only):
- *   GET  /api/health                         { ok, board: true, port, root }
+ *   GET  /api/health                         { ok, board: true, port, root, version, pid }
  *   GET  /api/board                          the full board (same data as docs/tracker/board-data.js)
  *   POST /api/items/:key/comments            { author, role?, body, attachments? } → the saved comment
  *   POST /api/items/:key/status              { status, role, from?, author?, comment? } → the updated item
@@ -28,14 +28,17 @@
  *        (from /design: paths under docs/designs/, the HTML must exist; replaces the old one)
  *
  * Timing (how long each step takes, for the board's run pipeline and Metrics view):
- *   GET  /api/timing                         { now, timing }: every ticket's moves with times, when each
- *        discovery file (docs/ideas, prds, epics, stories, designs) first appeared, and the current run.
- *        Reading it also notices changes made straight in the files (a sync, a new idea file).
- *   POST /api/run                            { name } → starts a new run (the clock for the pipeline). The
- *        .claude/hooks/run-clock.mjs hook calls it when a prompt starts /discovery, so nobody has to.
- *   POST /api/items/:key/stats               { seconds, costUsd?, turns?, label? } → a factory run's numbers
+ *   GET  /api/timing                         { now, version, timing }: every ticket's moves with times,
+ *        when each discovery file (docs/ideas, prds, epics, stories, designs) first appeared, and the
+ *        runs. Reading it also notices changes made straight in the files (a sync, a new idea file).
+ *        Several runs can go at once (two features, two factories): each has an id and a slug, and
+ *        a story belongs to the run it was stamped with when it first moved to In Progress.
+ *   POST /api/run                            { name, slug? } → starts a run (the clock for one pipeline).
+ *        .claude/hooks/run-clock.mjs calls it when a prompt contains /discovery, so nobody has to.
+ *   POST /api/items/:key/stats               { seconds, costUsd?, turns?, refusals?, label? } → a factory
+ *        run's numbers (refusals: commands the allowlist refused)
  *   GET  /api/runs                           saved runs, oldest first
- *   POST /api/runs                           { name, summary, auto? } → saves a run to docs/tracker/runs/.
+ *   POST /api/runs                           { name, summary, runId?, auto? } → saves a run to docs/tracker/runs/.
  *        The board saves the current run by itself when its story is accepted (auto: saved once).
  *   Timing lives in docs/tracker/timing.json and docs/tracker/runs/, next to the board data, never
  *   inside it, so a sync can't drop it. Both are this machine's measurements: gitignored.
@@ -49,6 +52,10 @@ import fs from "node:fs"
 import fsp from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+
+// Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
+// so a server left running from an older checkout is noticed instead of silently 404ing.
+const BOARD_VERSION = "2026-12-08.runs"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -159,12 +166,65 @@ function updateBoard(change) {
 // ---------------------------------------------------------------- timing
 const isoNow = () => new Date().toISOString()
 
+// timing.json: { runs: [{ id, name, slug?, started, saved?, auto? }], files: {path: at}, items: {KEY: {...}} }
+// An older file had one `run`: it becomes the first entry of `runs`.
+function normalizeTiming(t) {
+  const out = { runs: [], files: {}, items: {}, ...(t && typeof t === "object" ? t : {}) }
+  if (!Array.isArray(out.runs)) out.runs = []
+  if (out.run && typeof out.run === "object") {
+    out.runs.unshift({ id: "run-" + String(out.run.started).replace(/\D/g, "").slice(0, 14), ...out.run })
+  }
+  delete out.run
+  return out
+}
+
 async function readTiming() {
   try {
-    const t = JSON.parse(await fsp.readFile(TIMING_FILE, "utf8"))
-    if (t && typeof t === "object") return { run: null, files: {}, items: {}, ...t }
-  } catch {}
-  return { run: null, files: {}, items: {} }
+    return normalizeTiming(JSON.parse(await fsp.readFile(TIMING_FILE, "utf8")))
+  } catch {
+    return normalizeTiming({})
+  }
+}
+
+function runId(at) {
+  return "run-" + String(at || isoNow()).replace(/\D/g, "").slice(0, 14) + "-" + Math.random().toString(36).slice(2, 5)
+}
+
+// "x-clone-dms · 7 Dec 10:55"
+function runName(label, at) {
+  const d = new Date(at)
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  const pad = (n) => String(n).padStart(2, "0")
+  return `${label} · ${d.getDate()} ${months[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`.slice(0, 60)
+}
+
+// The discovery slug an item belongs to, from its source file: docs/stories/<slug>-epic-<N>-stories.md
+// or docs/epics/<slug>-epics.md, or its epic's.
+function slugOf(board, item) {
+  const src = String((item && item.source) || "")
+  const m = src.match(/^docs\/stories\/(.+?)-(?:epic-\d+|standalone)-stories\.md/) || src.match(/^docs\/epics\/(.+?)-epics\.md/)
+  if (m) return m[1]
+  const parent = item && item.parent && (board.items || []).find((i) => i.key === item.parent)
+  return parent && parent !== item ? slugOf(board, { source: parent.source }) : null
+}
+
+// Which run a story's build belongs to, decided once, when it first moves to In Progress: the open
+// run for its feature (slug), else an empty run someone started, else a new run of its own. A run
+// that has been saved is finished: a later story never joins it.
+function assignRun(t, board, key, at) {
+  const rec = itemTiming(t, key)
+  if (rec.run && t.runs.some((r) => r.id === rec.run)) return
+  const item = (board.items || []).find((i) => i.key === key)
+  const slug = item ? slugOf(board, item) : null
+  const open = t.runs.filter((r) => !r.saved)
+  const used = new Set(Object.values(t.items).map((x) => x && x.run).filter(Boolean))
+  let run = (slug && open.find((r) => r.slug === slug)) || open.find((r) => !r.slug && !used.has(r.id))
+  if (!run) {
+    run = { id: runId(at), name: runName(slug || (item && item.title) || key, at), started: at, auto: true }
+    if (slug) run.slug = slug
+    t.runs.push(run)
+  }
+  rec.run = run.id
 }
 
 async function writeTiming(timing) {
@@ -221,9 +281,20 @@ async function reconcile() {
       const at = new Date(Math.min(mtime, nowMs)).toISOString()
       timing.files[rel] = at
       changed = true
-      // A new idea file with no run going: discovery has started, so the clock starts with it.
-      if (!timing.run && rel.startsWith("docs/ideas/") && nowMs - mtime < 10 * 60 * 1000) {
-        timing.run = { name: "Run " + now().replace("T", " "), started: at, auto: true }
+      // A new idea file is discovery starting for a feature. It belongs to the open run started for
+      // that slug (by the hook), or to a run started a moment ago without one; failing both, the
+      // clock starts with the file.
+      const idea = rel.match(/^docs\/ideas\/(.+)-idea\.md$/)
+      if (idea && nowMs - mtime < 10 * 60 * 1000) {
+        const slug = idea[1]
+        const open = timing.runs.filter((r) => !r.saved)
+        const recent = (r) => nowMs - Date.parse(r.started) < 30 * 60 * 1000
+        const mine = open.find((r) => r.slug === slug) ||
+          open.find((r) => r.slug && recent(r) && (slug.includes(r.slug) || r.slug.includes(slug)) &&
+            !open.some((o) => o !== r && o.slug === slug)) ||
+          open.find((r) => !r.slug && recent(r))
+        if (mine) mine.slug = slug
+        else timing.runs.push({ id: runId(at), name: runName(slug, at), slug, started: at, auto: true })
       }
     }
     for (const item of board.items || []) {
@@ -232,7 +303,12 @@ async function reconcile() {
       const rec = itemTiming(timing, item.key)
       const last = rec.history[rec.history.length - 1]
       if (!last || last.status !== status) {
-        rec.history.push({ status, at: isoNow(), by: last ? "file" : "seen" })
+        const at = isoNow()
+        rec.history.push({ status, at, by: last ? "file" : "seen" })
+        // Back to New in the file is a reset (a reset branch, a new discovery reusing the key), never a
+        // send-back: the ticket's next build belongs to a new run, not the one it was in before.
+        if (status === "New" && last) delete rec.run
+        if (status === "In Progress" && item.type !== "Epic") assignRun(timing, board, item.key, at)
         changed = true
       }
       if (item.design && !rec.design) {
@@ -248,6 +324,61 @@ function slugName(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "run"
 }
 
+// Add a late stat (the factory's seconds, turns, cost and refusals) to a run that was already
+// saved, for the story it belongs to and for the run's totals.
+async function patchSavedRun(id, key, stat) {
+  const file = path.join(RUNS_DIR, id + ".json")
+  let run
+  try {
+    run = JSON.parse(await fsp.readFile(file, "utf8"))
+  } catch {
+    return
+  }
+  const summary = run.summary
+  if (!summary || !Array.isArray(summary.stories)) return
+  const story = summary.stories.find((s) => s.key === key)
+  if (!story) return
+  const add = (obj, field, by) => {
+    if (by === undefined) return
+    obj[field] = Math.round(((obj[field] || 0) + by) * 100) / 100
+  }
+  for (const f of ["costUsd", "turns", "refusals"]) {
+    add(story, f, stat[f])
+    add(summary, f, stat[f])
+  }
+  try {
+    await fsp.writeFile(file, JSON.stringify(run, null, 2) + "\n", "utf8")
+  } catch {}
+}
+
+// A run saved before its factory posted its numbers has zeroes where the cost should be. The
+// numbers are on the cards, so fill them in from there, once, only where the run has none.
+async function healSavedRun(run, timing) {
+  const summary = run && run.summary
+  if (!summary || !Array.isArray(summary.stories) || summary.costUsd) return false
+  const from = Date.parse(summary.started)
+  let changed = false
+  for (const story of summary.stories) {
+    const stats = ((timing.items || {})[story.key] || {}).stats || []
+    const mine = stats.filter((s) => !Number.isFinite(from) || Date.parse(s.at) >= from)
+    for (const f of ["costUsd", "turns", "refusals"]) {
+      const v = Math.round(mine.reduce((n, s) => n + (s[f] || 0), 0) * 100) / 100
+      if (!story[f] && v) {
+        story[f] = v
+        changed = true
+      }
+    }
+  }
+  if (!changed) return false
+  for (const f of ["costUsd", "turns", "refusals"]) {
+    summary[f] = Math.round(summary.stories.reduce((n, s) => n + (s[f] || 0), 0) * 100) / 100
+  }
+  try {
+    await fsp.writeFile(path.join(RUNS_DIR, run.id + ".json"), JSON.stringify(run, null, 2) + "\n", "utf8")
+  } catch {}
+  return true
+}
+
 async function savedRuns() {
   let names = []
   try {
@@ -261,6 +392,8 @@ async function savedRuns() {
       runs.push(JSON.parse(await fsp.readFile(path.join(RUNS_DIR, n), "utf8")))
     } catch {}
   }
+  const timing = await readTiming()
+  for (const run of runs) await healSavedRun(run, timing)
   return runs.sort((a, b) => String(a.saved).localeCompare(String(b.saved)))
 }
 
@@ -428,17 +561,27 @@ async function handle(req, res, port) {
     if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) throw new HttpError(403, "Cross-origin write refused")
   }
 
-  if (req.method === "GET" && route === "/api/health") return send(res, 200, { ok: true, board: true, port, root: ROOT })
+  if (req.method === "GET" && route === "/api/health") {
+    return send(res, 200, { ok: true, board: true, port, root: ROOT, version: BOARD_VERSION, pid: process.pid })
+  }
   if (req.method === "GET" && route === "/api/board") return send(res, 200, await readBoard())
-  if (req.method === "GET" && route === "/api/timing") return send(res, 200, { now: isoNow(), timing: await reconcile() })
+  if (req.method === "GET" && route === "/api/timing") {
+    return send(res, 200, { now: isoNow(), version: BOARD_VERSION, timing: await reconcile() })
+  }
   if (req.method === "GET" && route === "/api/runs") return send(res, 200, await savedRuns())
   if (req.method === "POST" && route === "/api/run") {
     const body = await readJson(req)
     const name = text(body.name, "name", 60, true)
-    const timing = await updateTiming((t) => {
-      t.run = { name, started: isoNow() }
+    const slug = text(body.slug, "slug", 60)
+    if (slug && !/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new HttpError(400, "slug must be kebab-case")
+    const run = { id: runId(), name, started: isoNow() }
+    if (slug) run.slug = slug
+    await updateTiming((t) => {
+      // Starting discovery again for the same feature replaces its open run, which has nothing yet.
+      if (slug) t.runs = t.runs.filter((r) => r.saved || r.slug !== slug || Object.values(t.items).some((x) => x && x.run === r.id))
+      t.runs.push(run)
     })
-    return send(res, 201, timing.run)
+    return send(res, 201, run)
   }
   if (req.method === "POST" && route === "/api/runs") {
     const raw = await readBody(req, 64 * 1024)
@@ -450,19 +593,20 @@ async function handle(req, res, port) {
     }
     const name = text(body.name, "name", 60, true)
     if (!body.summary || typeof body.summary !== "object") throw new HttpError(400, "summary is required")
-    const current = (await readTiming()).run
-    const forCurrent = current && current.started === body.summary.started
+    const runs = (await readTiming()).runs
+    const current = runs.find((r) => (body.runId ? r.id === body.runId : r.started === body.summary.started))
     // An automatic save happens once per run, however many board tabs are open.
-    if (body.auto === true && forCurrent && current.saved) return send(res, 200, { id: current.saved, name: current.name })
+    if (body.auto === true && current && current.saved) return send(res, 200, { id: current.saved, name: current.name })
     const saved = isoNow()
     const id = slugName(name) + "-" + saved.slice(0, 16).replace(/[-:T]/g, "")
     const run = { id, name, saved, summary: body.summary }
     await fsp.mkdir(RUNS_DIR, { recursive: true })
     await fsp.writeFile(path.join(RUNS_DIR, id + ".json"), JSON.stringify(run, null, 2) + "\n", "utf8")
-    if (forCurrent) {
+    if (current) {
       await updateTiming((t) => {
-        if (!t.run || t.run.started !== body.summary.started) return false
-        t.run.saved = id
+        const r = t.runs.find((x) => x.id === current.id)
+        if (!r) return false
+        r.saved = id
       })
     }
     return send(res, 201, run)
@@ -560,6 +704,7 @@ async function handle(req, res, port) {
         return item
       })
       const by = author || role
+      const boardNow = await readBoard()
       await updateTiming((t) => {
         const rec = itemTiming(t, key)
         const last = rec.history[rec.history.length - 1]
@@ -568,8 +713,9 @@ async function handle(req, res, port) {
         if (by) entry.by = by
         if (role) entry.role = role
         rec.history.push(entry)
-        // No run going and the build starts (engineering has no discovery): the clock starts here.
-        if (!t.run && status === "In Progress") t.run = { name: "Run " + now().replace("T", " "), started: entry.at, auto: true }
+        // The build starts: the story joins its feature's run, or starts one (engineering has no
+        // discovery, and a saved run is finished).
+        if (status === "In Progress") assignRun(t, boardNow, key, entry.at)
       })
       return send(res, 200, updated)
     }
@@ -586,15 +732,21 @@ async function handle(req, res, port) {
       if (stat.seconds === undefined) throw new HttpError(400, "seconds is required")
       const cost = num(body.costUsd, "costUsd", 1e4)
       const turns = num(body.turns, "turns", 1e5)
+      const refusals = num(body.refusals, "refusals", 1e5)
       if (cost !== undefined) stat.costUsd = Math.round(cost * 100) / 100
       if (turns !== undefined) stat.turns = Math.round(turns)
+      if (refusals !== undefined) stat.refusals = Math.round(refusals)
       const label = text(body.label, "label", 80)
       if (label) stat.label = label
       findItem(await readBoard(), key)
-      await updateTiming((t) => {
+      const after = await updateTiming((t) => {
         const rec = itemTiming(t, key)
         ;(rec.stats ??= []).push(stat)
       })
+      // The factory posts its numbers when it exits, which can be after a person has accepted the
+      // story and the run was saved. Patch the saved run rather than leaving it at $0.
+      const runOf = after.runs.find((r) => r.id === (after.items[key] || {}).run)
+      if (runOf && runOf.saved) await patchSavedRun(runOf.saved, key, stat)
       return send(res, 201, stat)
     }
 
@@ -619,17 +771,20 @@ async function handle(req, res, port) {
 }
 
 // ---------------------------------------------------------------- start
-async function isOurServer(port) {
+// The board server already on this port, if it serves this repo: { version, pid }. Another copy of
+// the repo (a second clone or worktree) may hold the port: that board isn't ours, so start our own
+// on the next free port instead of reusing it.
+async function ourServer(port) {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(800) })
     const body = await r.json()
-    // Another copy of this repo (a second clone or worktree) may hold the port: that board isn't
-    // ours, so start our own on the next free port instead of reusing it.
-    return body && body.board === true && body.root === ROOT
+    return body && body.board === true && body.root === ROOT ? body : null
   } catch {
-    return false
+    return null
   }
 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function listen(port) {
   return new Promise((resolve, reject) => {
@@ -647,9 +802,23 @@ function listen(port) {
 }
 
 for (let port = FIRST_PORT; port < FIRST_PORT + 10; port++) {
-  if (await isOurServer(port)) {
-    console.log(`Board server already running: http://localhost:${port}`)
+  const running = await ourServer(port)
+  if (running && running.version === BOARD_VERSION) {
+    console.log(`Board server ${BOARD_VERSION} already running: http://localhost:${port}`)
     process.exit(0)
+  }
+  if (running) {
+    // A board server from an older checkout: it would answer /api/health and 404 everything newer.
+    // Replace it rather than leaving it running.
+    console.log(`Replacing an older board server (${running.version || "no version"}, pid ${running.pid ?? "?"}) on port ${port}.`)
+    try {
+      const pid = running.pid ?? JSON.parse(fs.readFileSync(STATE_FILE, "utf8")).pid
+      process.kill(pid)
+    } catch {
+      console.error(`Couldn't stop it. Stop it yourself (Ctrl+C in its terminal), then run pnpm board again.`)
+      process.exit(1)
+    }
+    for (let i = 0; i < 30 && (await ourServer(port)); i++) await sleep(100)
   }
   try {
     await listen(port)
@@ -663,7 +832,7 @@ for (let port = FIRST_PORT; port < FIRST_PORT + 10; port++) {
     }
     process.on("SIGINT", cleanup)
     process.on("SIGTERM", cleanup)
-    console.log(`Board: http://localhost:${port}`)
+    console.log(`Board server ${BOARD_VERSION}: http://localhost:${port}  (${ROOT})`)
     break
   } catch (err) {
     if (err.code !== "EADDRINUSE") throw err

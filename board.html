@@ -761,6 +761,13 @@
       .runbar .run-pill[hidden] { display: none; }
       .pipe { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 18px; box-shadow: var(--shadow); }
       .pipe[hidden] { display: none; }
+      .pipe > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+      .pipe > summary::-webkit-details-marker { display: none; }
+      .pipe > summary::before { content: "▾"; color: var(--text-muted); font-size: 0.8rem; }
+      .pipe:not([open]) > summary::before { content: "▸"; }
+      .pipe:not([open]) { padding-top: 10px; padding-bottom: 10px; }
+      .pipe:not([open]) h3 { margin: 0; }
+      .pipe > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
       .pipe h3 { margin: 0 0 10px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
       .pipe h3 em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 8px; }
       .steps { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; }
@@ -793,6 +800,13 @@
       .done-check { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--success); color: #fff; font-size: 0.7rem; margin-left: 6px; vertical-align: -3px; }
       .tk { margin: 8px 0 6px; font-size: 0.76rem; color: var(--text-secondary); line-height: 1.5; }
       .tk:empty { display: none; }
+      .deps { font-size: 0.76rem; color: var(--text-secondary); margin: 4px 0 2px; }
+      .deps .dep { font-family: var(--font-mono); color: var(--text); text-decoration: none; }
+      .deps .dep.done { color: var(--success); }
+      .deps.blocked { color: #b07d3a; }
+      .stale-server { border-color: var(--warning-border); background: var(--warning-bg); color: var(--text); margin-top: 10px; }
+      .stale-server[hidden] { display: none; }
+      .pipes[hidden] { display: none; }
       .tk b { color: var(--text); }
       .tk .seg { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--border); margin: 4px 0; }
       .tk .seg i { display: block; height: 100%; }
@@ -806,7 +820,7 @@
       .tl .r { text-align: right; font-variant-numeric: tabular-nums; }
       .good { color: var(--success); font-weight: 600; }
       .bad { color: #b4483a; font-weight: 600; }
-      .metrics .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+      .metrics .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
       .metrics .kpi, .metrics .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
       .metrics .kpi .l { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
       .metrics .kpi .v { font-size: 1.7rem; font-weight: 700; margin-top: 4px; }
@@ -930,6 +944,27 @@
         card.appendChild(top);
 
         card.appendChild(el("div", "card-title", item.title || "(no title)"));
+
+        // dependsOn: stories that must be Done first (/implement won't start this one before them).
+        const deps = Array.isArray(item.dependsOn) ? item.dependsOn.filter((k) => typeof k === "string") : [];
+        if (deps.length && currentData) {
+          const line = el("div", "deps");
+          line.appendChild(document.createTextNode("After "));
+          deps.forEach((k, i) => {
+            const dep = currentData.items.find((x) => x.key === k);
+            const done = dep && columnOf(dep) === "Done";
+            const a = el("a", done ? "dep done" : "dep", k + (done ? " ✓" : ""));
+            a.href = "#" + k;
+            a.title = dep ? k + " " + (dep.title || "") + " · " + columnOf(dep) : k + " isn't on the board";
+            if (i) line.appendChild(document.createTextNode(", "));
+            line.appendChild(a);
+          });
+          if (!deps.every((k) => { const d = currentData.items.find((x) => x.key === k); return d && columnOf(d) === "Done"; })) {
+            line.appendChild(document.createTextNode(" · waiting"));
+            line.classList.add("blocked");
+          }
+          card.appendChild(line);
+        }
 
         const criteria = Array.isArray(item.acceptanceCriteria) ? item.acceptanceCriteria : [];
         if (item.description || criteria.length) {
@@ -1502,7 +1537,17 @@
       let currentData = null;
       let view = store("board.view") === "metrics" ? "metrics" : "board";
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
-      let autoSaving = false;
+      const autoSaving = new Set(); // run ids being saved right now
+      // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
+      const BOARD_VERSION = "2026-12-08.runs";
+      let serverStale = null; // why the timing can't be trusted, or null
+      // Every run, oldest first. An older timing.json had a single `run`.
+      function runsOf() {
+        if (!timing) return [];
+        if (Array.isArray(timing.runs)) return timing.runs;
+        return timing.run ? [{ id: "run-0", ...timing.run }] : [];
+      }
+      const runOfItem = (key) => ((timing && timing.items && timing.items[key]) || {}).run;
       const MIN = 60000;
       // The steps of a run, in order. eta is the default in minutes, until saved runs give a median.
       const STAGES = [
@@ -1604,21 +1649,26 @@
           sentBack: sentBacks(item.key, from),
           costUsd: Math.round(sum("costUsd") * 100) / 100,
           turns: sum("turns"),
+          refusals: sum("refusals"),
         };
       }
 
-      // The current run, worked out from the recorded times.
-      function computeRun(data, nowMs) {
-        const run = timing && timing.run;
+      // One run, worked out from the recorded times. Several can go at once (two features, two
+      // factories): each has its own slug and the stories stamped with its id.
+      function computeRun(data, nowMs, run) {
         if (!run || !data) return null;
         const start = toMs(run.started);
+        const others = new Set(runsOf().filter((x) => x.id !== run.id && x.slug).map((x) => x.slug));
         const files = Object.entries(timing.files || {})
           .map(([p, at]) => [p, toMs(at)])
           .filter(([, t]) => ok(t) && t >= start - 1000);
-        const ideas = files.filter(([p]) => /^docs\/ideas\/.+-idea\.md$/.test(p)).sort((a, b) => a[1] - b[1]);
-        const slug = ideas.length ? ideas[0][0].slice("docs/ideas/".length, -"-idea.md".length) : null;
+        const slugOfIdea = (p) => p.slice("docs/ideas/".length, -"-idea.md".length);
+        const ideas = files.filter(([p]) => /^docs\/ideas\/.+-idea\.md$/.test(p))
+          .filter(([p]) => (run.slug ? slugOfIdea(p) === run.slug : !others.has(slugOfIdea(p))))
+          .sort((a, b) => a[1] - b[1]);
+        const slug = run.slug || (ideas.length ? slugOfIdea(ideas[0][0]) : null);
         const m = { start };
-        if (slug) {
+        if (slug && ideas.length) {
           const times = (test) => files.filter(([p]) => test(p)).map(([, t]) => t);
           m.idea = ideas[0][1];
           const prd = times((p) => p === "docs/prds/" + slug + "-prd.md");
@@ -1630,12 +1680,17 @@
         }
         const items = data.items || [];
         const keyNum = (k) => Number(String(k).split("-").pop()) || 0;
+        // A story stamped with another run's id is that run's, never this one's.
+        const mineOrFree = (i) => !runOfItem(i.key) || runOfItem(i.key) === run.id;
+        const stamped = items.filter((i) => i.type !== "Epic" && runOfItem(i.key) === run.id);
         let epics = slug ? items.filter((i) => i.type === "Epic" && String(i.source || "").startsWith("docs/epics/" + slug + "-epics.md")) : [];
-        let stories = items.filter((i) => i.type !== "Epic" && epics.some((e) => e.key === i.parent));
+        let stories = items.filter((i) => i.type !== "Epic" && epics.some((e) => e.key === i.parent) && mineOrFree(i));
+        stamped.forEach((i) => { if (!stories.includes(i)) stories.push(i); });
+        if (!epics.length && stamped.length) epics = items.filter((i) => stamped.some((s) => s.parent === i.key));
         if (!stories.length) {
           // No discovery in this run (engineering): follow the first story the run started building.
           const started = items
-            .filter((i) => i.type !== "Epic")
+            .filter((i) => i.type !== "Epic" && mineOrFree(i))
             .map((i) => [i, firstEntry(i.key, "In Progress", start)])
             .filter(([, t]) => ok(t))
             .sort((a, b) => a[1] - b[1]);
@@ -1652,6 +1707,7 @@
           if (seen.length) m.stories = Math.max(m.stories, ...seen);
         }
         const begun = stories
+          .filter((s) => !stamped.length || stamped.includes(s))
           .map((s) => [s, firstEntry(s.key, "In Progress", start)])
           .filter(([, t]) => ok(t))
           .sort((a, b) => a[1] - b[1]);
@@ -1670,7 +1726,8 @@
         }
         const cur = focus ? columnOf(focus) : "New";
         const inStatus = focus && ok(m.progress) ? timeInStatuses(focus.key, m.progress, nowMs) : {};
-        const noDiscovery = !slug && (ok(m.progress) || ok(m.design) || designBefore);
+        // No idea file in this run (a later story of a feature, or engineering): discovery wasn't part of it.
+        const noDiscovery = !ok(m.idea) && (ok(m.progress) || ok(m.design) || designBefore);
         const ends = { idea: m.idea, prd: m.prd, epics: m.epics, stories: m.stories, design: m.design, check: m.progress };
         let prev = start;
         const stages = STAGES.map((st) => {
@@ -1714,6 +1771,7 @@
         const elapsed = (finished ? reached : nowMs) - start;
         const etaTotal = active.reduce((n, s) => n + s.eta, 0);
         const storyRows = stories.map((s) => storyNumbers(s, start, nowMs)).filter(Boolean);
+        const refusals = storyRows.reduce((n, r) => n + r.refusals, 0);
         const accepted = focus && columnOf(focus) === "Done";
         return {
           run, start, slug, focus, epic: epics[0] || null, stories, stages, finished, reached, accepted,
@@ -1722,6 +1780,7 @@
           costUsd: Math.round(storyRows.reduce((n, r) => n + r.costUsd, 0) * 100) / 100,
           turns: storyRows.reduce((n, r) => n + r.turns, 0),
           sentBack: storyRows.reduce((n, r) => n + r.sentBack, 0),
+          refusals,
         };
       }
 
@@ -1739,6 +1798,7 @@
           costUsd: r.costUsd,
           turns: r.turns,
           sentBack: r.sentBack,
+          refusals: r.refusals,
           waiting: Math.round(r.waiting / 1000),
           stories: r.storyRows,
         };
@@ -1773,15 +1833,37 @@
         });
         bar.appendChild(tabs);
         controls.appendChild(bar);
+        const stale = el("div", "notice stale-server");
+        stale.id = "staleServer";
+        stale.setAttribute("role", "alert");
+        stale.hidden = true;
+        controls.appendChild(stale);
       }
 
-      function updateRunbar(r) {
+      function updateRunbar(rs) {
         const pill = document.getElementById("runName");
         const info = document.getElementById("runInfo");
+        const stale = document.getElementById("staleServer");
+        if (stale) {
+          stale.hidden = !serverStale;
+          stale.textContent = serverStale || "";
+        }
         if (!pill || !info) return;
         info.replaceChildren();
-        pill.hidden = !r;
-        if (!r) return;
+        pill.hidden = !rs.length;
+        if (!rs.length) return;
+        if (rs.length > 1) {
+          // Several runs at once: one line each, the details are in the pipelines.
+          pill.textContent = rs.length + " runs";
+          rs.forEach((r, i) => {
+            if (i) info.appendChild(document.createTextNode(" · "));
+            info.appendChild(document.createTextNode(r.run.name + ": "));
+            info.appendChild(el("b", null, r.finished ? "done in " + mins(r.elapsed)
+              : "~" + mins(r.remaining) + " to go"));
+          });
+          return;
+        }
+        const r = rs[0];
         pill.textContent = "Run: " + r.run.name;
         const add = (label, value) => {
           if (info.childNodes.length) info.appendChild(document.createTextNode(" · "));
@@ -1814,23 +1896,48 @@
         return box;
       }
 
-      function renderPipeline(r) {
-        const pipe = document.getElementById("pipeline");
-        if (!pipe) return;
-        if (!r) {
-          pipe.hidden = true;
-          return;
+      // Runs whose pipeline someone folded away: remembered in this browser across reloads.
+      const foldedRuns = (() => {
+        try {
+          return new Set(JSON.parse(localStorage.getItem("board.foldedRuns") || "[]"));
+        } catch {
+          return new Set();
         }
-        pipe.hidden = false;
-        pipe.replaceChildren();
-        const h = el("h3", null, "Run pipeline" + (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
+      })();
+
+      function renderPipelines(rs) {
+        const box = document.getElementById("pipelines");
+        if (!box) return;
+        box.hidden = !rs.length;
+        box.replaceChildren(...rs.map((r) => {
+          // A <details>: click the title to fold a run away; the title still shows its time and ETA.
+          const pipe = el("details", "pipe");
+          pipe.dataset.run = r.run.id;
+          pipe.open = !foldedRuns.has(r.run.id);
+          pipe.addEventListener("toggle", () => {
+            if (pipe.open) foldedRuns.delete(r.run.id);
+            else foldedRuns.add(r.run.id);
+            try {
+              localStorage.setItem("board.foldedRuns", JSON.stringify([...foldedRuns].slice(-50)));
+            } catch {}
+          });
+          renderPipeline(r, pipe, rs.length > 1);
+          return pipe;
+        }));
+      }
+
+      function renderPipeline(r, pipe, named) {
+        const h = el("h3", null, "Run pipeline" + (named ? " · " + r.run.name : "") +
+          (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
         const best = savedRunsList.map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
         const sub = r.finished
           ? "brief → acceptance · done in " + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
           : "brief → acceptance · " + mins(r.elapsed) + " so far · ETA ~" + mins(r.elapsed + r.remaining) +
             (best.length ? " (best saved run: " + mins(Math.min(...best) * 1000) + ")" : "");
         h.appendChild(el("em", null, sub));
-        pipe.appendChild(h);
+        const head = el("summary");
+        head.appendChild(h);
+        pipe.appendChild(head);
         const steps = el("div", "steps");
         steps.appendChild(step("Run", "Brief", "done", "started " + clock(r.start), 100));
         r.stages.forEach((s) => {
@@ -1929,8 +2036,10 @@
         const stats = statsOf(key);
         const cost = stats.reduce((n, s) => n + (ok(s.costUsd) ? s.costUsd : 0), 0);
         const turns = stats.reduce((n, s) => n + (ok(s.turns) ? s.turns : 0), 0);
+        const refused = stats.reduce((n, s) => n + (ok(s.refusals) ? s.refusals : 0), 0);
         line3.textContent = (ok(reached) ? "In Acceptance after " + mins(total) : mins(total).replace(" min", "") + " of ~" + mins(etaAll) + " to In Acceptance") +
-          (turns ? " · " + turns + " turns" : "") + (cost ? " · $" + cost.toFixed(2) : "") + " · ";
+          (turns ? " · " + turns + " turns" : "") + (cost ? " · $" + cost.toFixed(2) : "") +
+          (turns ? " · " + refused + " refused" : "") + " · ";
         const more = el("button", null, "timeline");
         more.type = "button";
         more.addEventListener("click", (e) => {
@@ -1990,23 +2099,31 @@
       }
 
       // ---------------------------------------------------------------- Metrics
-      function renderMetrics(r) {
+      function renderMetrics(rs) {
         const root = el("div", "metrics");
         root.id = "metrics";
-        // The current run once: its saved copy when it has been saved, else as it stands now.
-        const currentId = r ? r.run.saved || "live" : null;
-        const all = savedRunsList.map((x) => (x.id === currentId ? { ...x, name: x.name + " (this run)" } : x));
-        if (r && !r.run.saved) all.push({ id: "live", name: r.run.name + " (this run)", saved: new Date().toISOString(), summary: summarize(r) });
+        // Every run once: its saved copy when it has been saved, else as it stands now. The newest
+        // run is compared with the one before it by default.
+        const all = savedRunsList.slice();
+        rs.filter((r) => !r.run.saved).forEach((r) => all.push({
+          id: "live:" + r.run.id, name: r.run.name + " (running)", saved: new Date().toISOString(), summary: summarize(r),
+        }));
+        all.sort((a, b) => String((a.summary || {}).started || a.saved).localeCompare(String((b.summary || {}).started || b.saved)));
+        const newest = rs.slice().sort((a, b) => a.start - b.start).pop();
+        const currentId = newest ? newest.run.saved || "live:" + newest.run.id : null;
         if (!all.length) {
           root.appendChild(el("div", "notice",
             "No runs yet. A run starts by itself when discovery starts, and is saved by itself when its story is accepted. Two runs can then be compared here."));
           return root;
         }
         if (!compareSel || compareSel.some((id) => !all.find((x) => x.id === id))) {
-          // By default: this run against the run before it.
+          // By default: the latest finished run against the run before it; with nothing finished yet,
+          // the newest run against the one before it.
           const ids = all.map((x) => x.id);
-          const mine = currentId && ids.includes(currentId) ? currentId : ids[ids.length - 1];
-          const other = ids.filter((id) => id !== mine).pop();
+          const finished = all.filter((x) => ok((x.summary || {}).total)).map((x) => x.id);
+          const mine = finished.length ? finished[finished.length - 1]
+            : currentId && ids.includes(currentId) ? currentId : ids[ids.length - 1];
+          const other = ids.slice(0, ids.indexOf(mine)).pop() || ids.filter((id) => id !== mine).pop();
           compareSel = other ? [other, mine] : [mine];
         }
         // The older run is the baseline (A), the newer one is compared with it (B).
@@ -2035,6 +2152,7 @@
         kpi("Factory, first story", b.factory, a && a.factory, t);
         kpi("Waiting for people", ok(b.waiting) ? b.waiting : NaN, a && a.waiting, t);
         kpi("Cost (factory)", b.costUsd || NaN, a && (a.costUsd || NaN), (v) => "$" + Math.round(v));
+        kpi("Refused commands", ok(b.refusals) ? b.refusals : NaN, a && a.refusals, (v) => String(Math.round(v)));
         root.appendChild(kpis);
 
         const charts = el("div", "charts");
@@ -2136,7 +2254,7 @@
         p3.appendChild(el("p", "sub", "Saved by themselves in docs/tracker/runs/ on this machine when a story is accepted, and used for the ETAs. Tick two to compare."));
         const table = el("table", "runs");
         const head = el("tr");
-        ["", "Run", "When", "Brief → Acceptance", "Factory", "Waiting for people", "Stories", "Cost"].forEach((c) => head.appendChild(el("th", null, c)));
+        ["", "Run", "When", "Brief → Acceptance", "Factory", "Waiting for people", "Refused", "Stories", "Cost"].forEach((c) => head.appendChild(el("th", null, c)));
         table.appendChild(head);
         all.slice().reverse().forEach((x) => {
           const tr = el("tr");
@@ -2162,6 +2280,7 @@
           tr.appendChild(el("td", null, ok(s.total) ? t(s.total) : "not finished"));
           tr.appendChild(el("td", null, ok(s.factory) ? t(s.factory) : "—"));
           tr.appendChild(el("td", null, ok(s.waiting) ? t(s.waiting) : "—"));
+          tr.appendChild(el("td", null, ok(s.refusals) ? String(s.refusals) : "—"));
           tr.appendChild(el("td", null, String((s.stories || []).length)));
           tr.appendChild(el("td", null, s.costUsd ? "$" + s.costUsd.toFixed(2) : "—"));
           table.appendChild(tr);
@@ -2172,24 +2291,35 @@
       }
 
       // ---------------------------------------------------------------- refresh
+      // The runs worth showing: every run still going, and the ones finished in the last 12 hours.
+      function visibleRuns(all, nowMs) {
+        return all
+          .filter((r) => r && (!r.run.saved || nowMs - r.start < 12 * 3600 * 1000))
+          .sort((a, b) => a.start - b.start)
+          .slice(-4);
+      }
+
       function updateTiming() {
         const nowMs = Date.now();
-        const r = serverOnline && timing && currentData ? computeRun(currentData, nowMs) : null;
-        updateRunbar(r);
-        // The story is accepted: save the run by itself, once, so Metrics has it with nobody clicking.
-        if (r && r.accepted && !r.run.saved && !autoSaving) {
-          autoSaving = true;
-          api("/api/runs", { name: r.run.name, summary: summarize(r), auto: true })
+        const all = serverOnline && timing && currentData
+          ? runsOf().map((run) => computeRun(currentData, nowMs, run)).filter(Boolean) : [];
+        const shown = visibleRuns(all, nowMs);
+        updateRunbar(shown);
+        // A run's story is accepted: save the run by itself, once, so Metrics has it with nobody clicking.
+        all.forEach((r) => {
+          if (!r.accepted || r.run.saved || autoSaving.has(r.run.id)) return;
+          autoSaving.add(r.run.id);
+          api("/api/runs", { name: r.run.name, summary: summarize(r), runId: r.run.id, auto: true })
             .then(() => { runsFetchedAt = 0; return refreshTiming(); })
             .catch(() => {})
-            .finally(() => { autoSaving = false; });
-        }
+            .finally(() => { autoSaving.delete(r.run.id); });
+        });
         if (view === "metrics") {
           const old = document.getElementById("metrics");
-          if (old && serverOnline) old.replaceWith(renderMetrics(r));
+          if (old && serverOnline) old.replaceWith(renderMetrics(all));
           return;
         }
-        renderPipeline(r);
+        renderPipelines(shown);
         document.querySelectorAll(".tk[data-timing-key]").forEach((box) => {
           if (serverOnline && timing) fillCardTiming(box, nowMs);
           else box.replaceChildren();
@@ -2203,7 +2333,17 @@
         }
         try {
           const res = await fetch("/api/timing", { cache: "no-store" });
-          if (res.ok) timing = (await res.json()).timing;
+          if (res.ok) {
+            const body = await res.json();
+            timing = body.timing;
+            serverStale = body.version === BOARD_VERSION ? null
+              : !body.version || body.version < BOARD_VERSION
+                ? "This board server is older than the board page, so runs may not be timed. Restart it: run pnpm board again (it replaces the old one)."
+                : "This board page is older than its server. Reload the page.";
+          } else if (res.status === 404) {
+            timing = null;
+            serverStale = "This board server is from an older checkout and doesn't time runs. Restart it: run pnpm board again (it replaces the old one).";
+          }
           if (Date.now() - runsFetchedAt > 30000) {
             const rr = await fetch("/api/runs", { cache: "no-store" });
             if (rr.ok) {
@@ -2283,11 +2423,11 @@
 
         board.replaceChildren();
 
-        // The run pipeline: brief to acceptance, filled in by updateTiming() every few seconds.
-        const pipe = el("section", "pipe");
-        pipe.id = "pipeline";
-        pipe.hidden = true;
-        board.appendChild(pipe);
+        // The run pipelines, one per run: brief to acceptance, filled in by updateTiming().
+        const pipes = el("div", "pipes");
+        pipes.id = "pipelines";
+        pipes.hidden = true;
+        board.appendChild(pipes);
 
         if (epics.length) {
           // Open by default, so an epic's progress is visible while stories move; the reader's
