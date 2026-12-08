@@ -99,7 +99,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.slots"
+const BOARD_VERSION = "2026-12-08.close"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {

@@ -112,14 +112,16 @@ button { font: inherit; }
 @media (max-width: 1000px) { .xc-aside { display: none; } }
 @media (max-width: 700px) {
   .xc-app { flex-direction: column; }
+  /* The tab bar ends the page rather than floating over it: mockups are pictures, and a fixed or
+     sticky bar lands in the middle of a full-page capture. */
   .xc-nav {
-    position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: 53px; width: 100%; z-index: 5;
+    order: 2; position: static; height: 53px; width: 100%; z-index: 5;
     flex-direction: row; justify-content: space-around; padding: 0; border-right: 0;
     border-top: 1px solid var(--border); background: var(--bg-primary);
   }
   .xc-nav-items { flex-direction: row; justify-content: space-around; width: 100%; }
   .xc-nav .xc-logo, .xc-nav .xc-nav-footer { display: none; }
-  .xc-main { width: 100%; border: 0; padding-bottom: 60px; }
+  .xc-main { width: 100%; border: 0; }
 }
 
 /* ---------- Layout, v1 (the engineering starter): top bar over one 600px column ---------- */

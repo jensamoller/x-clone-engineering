@@ -1580,15 +1580,20 @@
         const item = currentData && currentData.items.find((x) => x.key === key);
         const waiting = review && item && item.parent
           ? currentData.items.filter((x) => x.parent === item.parent && x.type !== "Epic" && columnOf(x) === APPROVAL).length : 0;
-        scope.hidden = !review;
+        // Where the repo has a factory the board reworks it by itself; elsewhere (product, engineering) the
+        // comment is the to-do list for the next /design run.
+        const auto = review && !!factory;
+        scope.hidden = !auto;
         scope.querySelector('input[value="story"]').checked = true;
         const epicBox = scope.querySelector('input[value="epic"]');
         epicBox.disabled = !(item && item.parent);
         document.getElementById("scopeStory").textContent = "This story (" + key + ")";
         document.getElementById("scopeEpic").textContent = item && item.parent
           ? "The whole epic (" + item.parent + " · " + waiting + " stor" + (waiting === 1 ? "y" : "ies") + " waiting for approval)" : "The whole epic (this story has none)";
-        document.getElementById("pushBackTitle").textContent = review ? "Send " + key + " back to the AI" : "Push " + key + " back to " + to;
-        document.getElementById("pushBackHint").textContent = review
+        document.getElementById("pushBackTitle").textContent = auto ? "Send " + key + " back to the AI" : review ? "Send " + key + " back to New" : "Push " + key + " back to " + to;
+        document.getElementById("pushBackHint").textContent = review && !auto
+          ? "Say what to change: a criterion, the screens, or both. It's posted as a comment; run /design " + key + " again (it reads new comments) and the story comes back to Ready for Approval."
+          : review
           ? "Say what to change: a criterion (\u201cAC3 should say …\u201d), the screens (\u201cadd a Cancel button\u201d), or both. The AI reworks it by itself and brings it back here, marked with what changed."
           : "Say what needs to change. It's posted as a comment and becomes the to-do list for the rework.";
         document.getElementById("pushBackConfirm").textContent = review ? "Send back" : "Push back";
@@ -1597,7 +1602,7 @@
         reason.oninput = () => (confirm.disabled = !reason.value.trim());
         return new Promise((resolve) => {
           dialog.onclose = () => resolve(dialog.returnValue === "confirm"
-            ? { why: reason.value.trim(), scope: review && scope.querySelector('input[value="epic"]').checked ? "epic" : "story" } : null);
+            ? { why: reason.value.trim(), scope: auto && scope.querySelector('input[value="epic"]').checked ? "epic" : "story" } : null);
           dialog.returnValue = "";
           dialog.showModal();
           reason.focus();
@@ -1778,7 +1783,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.slots";
+      const BOARD_VERSION = "2026-12-08.close";
       let serverStale = null; // why the timing can't be trusted, or null
       let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
