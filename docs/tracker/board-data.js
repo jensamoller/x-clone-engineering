@@ -16,7 +16,20 @@ window.BOARD = {
       "source": "docs/epics/x-clone-v3-epics.md#epic-1-accounts-and-sign-in",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-1/design.md",
+        "screens": [
+          {
+            "title": "Sign up",
+            "html": "docs/designs/XC-1/sign-up.html"
+          },
+          {
+            "title": "Sign in",
+            "html": "docs/designs/XC-1/sign-in.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-2",
@@ -29,7 +42,20 @@ window.BOARD = {
       "source": "docs/epics/x-clone-v3-epics.md#epic-2-home-timeline-and-posting",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-2/design.md",
+        "screens": [
+          {
+            "title": "Home timeline",
+            "html": "docs/designs/XC-2/home-timeline.html"
+          },
+          {
+            "title": "Post a tweet",
+            "html": "docs/designs/XC-2/compose.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-3",
@@ -42,7 +68,20 @@ window.BOARD = {
       "source": "docs/epics/x-clone-v3-epics.md#epic-3-likes-retweets-and-replies",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-3/design.md",
+        "screens": [
+          {
+            "title": "Like and retweet",
+            "html": "docs/designs/XC-3/like-retweet.html"
+          },
+          {
+            "title": "Reply inline",
+            "html": "docs/designs/XC-3/inline-replies.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-4",
@@ -55,7 +94,20 @@ window.BOARD = {
       "source": "docs/epics/x-clone-v3-epics.md#epic-4-theming-and-device-support",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-4/design.md",
+        "screens": [
+          {
+            "title": "Light, dim and dark",
+            "html": "docs/designs/XC-4/themes.html"
+          },
+          {
+            "title": "On a phone",
+            "html": "docs/designs/XC-4/phone.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-5",
@@ -68,11 +120,20 @@ window.BOARD = {
         "If the email is already used or the details are invalid, I see a clear message and no account is created."
       ],
       "parent": "XC-1",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-1-stories.md#story-11-sign-up",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-1/design.md",
+        "screens": [
+          {
+            "title": "Sign up",
+            "html": "docs/designs/XC-1/sign-up.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-6",
@@ -85,11 +146,20 @@ window.BOARD = {
         "If my email or password is wrong, I see a clear message and stay signed out."
       ],
       "parent": "XC-1",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-1-stories.md#story-12-sign-in",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-1/design.md",
+        "screens": [
+          {
+            "title": "Sign in",
+            "html": "docs/designs/XC-1/sign-in.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-7",
@@ -101,11 +171,24 @@ window.BOARD = {
         "If I open any other page while signed out, I am sent to the sign-in screen."
       ],
       "parent": "XC-1",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-1-stories.md#story-13-keep-the-app-behind-sign-in",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-1/design.md",
+        "screens": [
+          {
+            "title": "Sign up",
+            "html": "docs/designs/XC-1/sign-up.html"
+          },
+          {
+            "title": "Sign in",
+            "html": "docs/designs/XC-1/sign-in.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-8",
@@ -119,11 +202,20 @@ window.BOARD = {
         "If there are no tweets yet, I see a simple empty message."
       ],
       "parent": "XC-2",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-2-stories.md#story-21-scroll-the-home-timeline",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-2/design.md",
+        "screens": [
+          {
+            "title": "Home timeline",
+            "html": "docs/designs/XC-2/home-timeline.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-9",
@@ -137,11 +229,24 @@ window.BOARD = {
         "If the tweet is too long or the image is not allowed, I see a clear message (the length and image limits are Not known yet)."
       ],
       "parent": "XC-2",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-2-stories.md#story-22-post-a-tweet",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-2/design.md",
+        "screens": [
+          {
+            "title": "Home timeline",
+            "html": "docs/designs/XC-2/home-timeline.html"
+          },
+          {
+            "title": "Post a tweet",
+            "html": "docs/designs/XC-2/compose.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-10",
@@ -154,11 +259,20 @@ window.BOARD = {
         "If saving my like fails, the count goes back to what it was and I see a message."
       ],
       "parent": "XC-3",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-3-stories.md#story-31-like-and-unlike-a-tweet",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-3/design.md",
+        "screens": [
+          {
+            "title": "Like and retweet",
+            "html": "docs/designs/XC-3/like-retweet.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-11",
@@ -171,11 +285,20 @@ window.BOARD = {
         "If saving my retweet fails, the count goes back to what it was and I see a message."
       ],
       "parent": "XC-3",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-3-stories.md#story-32-retweet-and-undo-a-retweet",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-3/design.md",
+        "screens": [
+          {
+            "title": "Like and retweet",
+            "html": "docs/designs/XC-3/like-retweet.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-12",
@@ -188,11 +311,20 @@ window.BOARD = {
         "I cannot post an empty reply."
       ],
       "parent": "XC-3",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-3-stories.md#story-33-reply-to-a-tweet-inline",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-3/design.md",
+        "screens": [
+          {
+            "title": "Reply inline",
+            "html": "docs/designs/XC-3/inline-replies.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-13",
@@ -205,11 +337,20 @@ window.BOARD = {
         "The app remembers my choice the next time I open it."
       ],
       "parent": "XC-4",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-4-stories.md#story-41-switch-between-light-and-dark-mode",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-4/design.md",
+        "screens": [
+          {
+            "title": "Light, dim and dark",
+            "html": "docs/designs/XC-4/themes.html"
+          }
+        ]
+      }
     },
     {
       "key": "XC-14",
@@ -221,11 +362,20 @@ window.BOARD = {
         "On a phone-sized screen, nothing is cut off and I can use it without zooming."
       ],
       "parent": "XC-4",
-      "status": "New",
+      "status": "Ready for Dev",
       "source": "docs/stories/x-clone-v3-epic-4-stories.md#story-42-use-the-app-on-desktop-and-mobile-browsers",
       "created": "2026-11-12T10:00",
       "updated": "2026-11-12T10:00",
-      "updates": 0
+      "updates": 0,
+      "design": {
+        "note": "docs/designs/XC-4/design.md",
+        "screens": [
+          {
+            "title": "On a phone",
+            "html": "docs/designs/XC-4/phone.html"
+          }
+        ]
+      }
     }
   ]
 };

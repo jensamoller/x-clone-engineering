@@ -5,7 +5,7 @@
 > better value than buying API credits. The Free plan isn't enough.
 
 The X Clone engineering workshop. The backlog is ready: ten user stories in four epics, with the
-PRD behind them, are in `docs/` and on the team's board, all in **New**. Like a developer joining
+PRD behind them and a design for every screen, are in `docs/` and on the team's board, all in **Ready for Dev**: designed and approved by the product owner. Like a developer joining
 the team, you take it from there.
 
 You build Claude Code skills that take a story to **In Acceptance** on their own. They write a
@@ -83,8 +83,10 @@ x-clone-engineering/
   workshop.html            ← the workshop guide
   board.html               ← the team's board
   board-server.mjs         ← its server: live updates, comments, acceptance, an API for tools
+  design/                  ← the design kit: the app's look for mockups (same in every track)
   docs/
     ideas/ prds/ epics/ stories/   ← the PRD, epics and stories (x-clone-v3); never edit the story text
+    designs/                       ← a design per epic: a note and an HTML mockup per screen
     tracker/board-data.js          ← the board's data
     handoff/                       ← which version of the stories this is
   src/frontend/            ← the app you'll work on
@@ -109,9 +111,13 @@ Run from `src/frontend/`:
 
 ## The board
 
-Seven states: **New → Ready for Dev → In Progress → In Review → In QA → In Acceptance →
-Done**. Skills move stories through the board server's API, as Developer or QA. People drag cards
-between columns after picking a role at the top of the board: a Developer moves New, In Progress
-and In Review; QA moves In Review, In QA and In Acceptance; a PO moves In Acceptance and Done.
+Eight states, the same board in every track: **New → Ready for Approval → Ready for Dev → In
+Progress → In Review → In QA → In Acceptance → Done**. New and Ready for Approval belong to the product
+track (written, then designed); the product owner's approval puts a story in Ready for Dev, where this
+track starts. Skills move stories through the board server's API, as Developer or QA. People drag cards
+between columns after picking a role at the top of the board: a Designer moves New and Ready for
+Approval; a Developer moves New, Ready for Dev (out of it), In Progress and In Review; QA moves In
+Review, In QA and In Acceptance; a PO approves (Ready for Approval to Ready for Dev) and accepts (In
+Acceptance to Done).
 Sending a card back to In Progress asks for a reason, and only a PO moves a ticket to **Done**.
 Opened straight from disk, `board.html` is read-only.
