@@ -12,6 +12,11 @@
  * API (JSON, 127.0.0.1 only):
  *   GET  /api/health                         { ok, board: true, port, root, version, pid }
  *   GET  /api/board                          the full board (same data as docs/tracker/board-data.js)
+ *   POST /api/items                          { key?, type, title, description?, acceptanceCriteria?, parent?,
+ *        source?, dependsOn? } → the saved item. No key: a new item in New with the next key. A key:
+ *        an update of title, description, acceptanceCriteria, parent, source and dependsOn only
+ *        (never status, comments or design). This is how /sync-to-board saves items while the server
+ *        runs, so a sync and the factory's moves never overwrite each other.
  *   POST /api/items/:key/comments            { author, role?, body, attachments? } → the saved comment
  *   POST /api/items/:key/status              { status, role, from?, author?, comment? } → the updated item
  *        status is one of: New, In Progress, In Review, In QA, In Acceptance, Done
@@ -627,6 +632,61 @@ async function handle(req, res, port) {
       rec.design = isoNow()
     })
     return send(res, 200, saved)
+  }
+
+  if (req.method === "POST" && route === "/api/items") {
+    const body = await readJson(req)
+    const key = text(body.key, "key", 30)
+    if (key && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(key)) throw new HttpError(400, "key must look like XC-12")
+    const fields = {}
+    const type = text(body.type, "type", 20, !key)
+    if (type !== undefined) {
+      if (!["Epic", "Story"].includes(type)) throw new HttpError(400, "type must be Epic or Story")
+      fields.type = type
+    }
+    const title = text(body.title, "title", 200, !key)
+    if (title !== undefined) fields.title = title
+    const description = text(body.description, "description", 20000)
+    if (description !== undefined) fields.description = description
+    if (body.acceptanceCriteria !== undefined) {
+      if (!Array.isArray(body.acceptanceCriteria) || body.acceptanceCriteria.length > 30) {
+        throw new HttpError(400, "acceptanceCriteria must be a list of up to 30")
+      }
+      fields.acceptanceCriteria = body.acceptanceCriteria.map((c, i) => text(c, `acceptanceCriteria[${i}]`, 2000, true))
+    }
+    if (body.parent !== undefined) {
+      const parent = body.parent === null ? null : text(body.parent, "parent", 30)
+      if (parent && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(parent)) throw new HttpError(400, "parent must be a key or null")
+      fields.parent = parent ?? null
+    }
+    const source = text(body.source, "source", 300)
+    if (source !== undefined) fields.source = source
+    if (body.dependsOn !== undefined) {
+      if (!Array.isArray(body.dependsOn) || body.dependsOn.some((k) => typeof k !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(k))) {
+        throw new HttpError(400, "dependsOn must be a list of keys")
+      }
+      fields.dependsOn = [...new Set(body.dependsOn)]
+    }
+    const saved = await updateBoard((board) => {
+      board.items = Array.isArray(board.items) ? board.items : []
+      if (key) {
+        const item = findItem(board, key)
+        Object.assign(item, fields)
+        if (fields.dependsOn && !fields.dependsOn.length) delete item.dependsOn
+        touch(item)
+        return item
+      }
+      const projectKey = (board.project && board.project.key) || "XC"
+      const number = Number(board.nextNumber) || board.items.length + 1
+      const stamp = now()
+      const item = { key: `${projectKey}-${number}`, ...fields, status: "New", created: stamp, updated: stamp, updates: 0 }
+      if (item.parent === undefined) item.parent = null
+      if (item.dependsOn && !item.dependsOn.length) delete item.dependsOn
+      board.items.push(item)
+      board.nextNumber = number + 1
+      return item
+    })
+    return send(res, key ? 200 : 201, saved)
   }
 
   const m = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/(comments|status|attachments|stats)$/)
