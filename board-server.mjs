@@ -19,12 +19,14 @@
  *        runs, so a sync and the factory's moves never overwrite each other.
  *   POST /api/items/:key/comments            { author, role?, body, attachments? } → the saved comment
  *   POST /api/items/:key/status              { status, role, from?, author?, comment? } → the updated item
- *        status is one of: New, Ready for Dev, In Progress, In Review, In QA, In Acceptance, Done
+ *        status is one of: New, Ready for Approval, Ready for Dev, In Progress, In Review, In QA, In Acceptance, Done
  *        role decides which moves are allowed (the board and the skills use the same rules):
+ *          Designer   New <-> Ready for Approval (the board also moves a story there when its design is saved)
  *          Developer  New, Ready for Dev (out of it, never into it), In Progress, In Review
  *          QA         In Review, In QA, In Acceptance, and push back to In Progress
- *          PO         New <-> Ready for Dev (approve for development), In Acceptance <-> Done
- *                     (accept), and push back to Ready for Dev (the factory takes it again) or In Progress
+ *          PO         Ready for Approval <-> Ready for Dev (approve for development), In Acceptance <->
+ *                     Done (accept), push back to Ready for Dev (the factory takes it again) or In
+ *                     Progress, and send a design back (Ready for Approval -> New)
  *        A push back needs a comment (the reason), saved with the move. `from` is the column the
  *        caller expects the item to be in: if someone moved it since, the move is refused (409).
  *        Without a role (older tools) any move is allowed except to Ready for Dev and to Done, which
@@ -88,7 +90,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.stop"
+const BOARD_VERSION = "2026-12-08.runs2"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -105,17 +107,20 @@ const RUNS_DIR = path.join(ROOT, "docs", "tracker", "runs")
 // Discovery's outputs, in pipeline order. A file's first appearance marks the end of its stage.
 const WATCHED = ["docs/ideas", "docs/prds", "docs/epics", "docs/stories", "docs/designs"]
 const FIRST_PORT = Number(argValue("--port") ?? process.env.BOARD_PORT ?? 4000)
-const STATUSES = ["New", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"]
+const STATUSES = ["New", "Ready for Approval", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"]
 // Who may move a ticket where. board.html has the same table; keep them identical.
-// Ready for Dev is the PO's approval: only a PO moves a story into it, from New, and the factory
-// (a Developer) picks it up from there. Engineering's skills still start from New.
+// Ready for Approval: the story is designed (the board moves it there when its design is saved, or a
+// Designer does). Ready for Dev is the PO's approval: only a PO moves a story into it, from Ready for
+// Approval, and the factory (a Developer) picks it up from there. Engineering's skills start from New.
 const ROLE_COLUMNS = {
+  Designer: ["New", "Ready for Approval"],
   Developer: ["New", "Ready for Dev", "In Progress", "In Review"],
   QA: ["In Review", "In QA", "In Acceptance"],
-  PO: ["New", "Ready for Dev", "In Acceptance", "Done"],
+  PO: ["Ready for Approval", "Ready for Dev", "In Acceptance", "Done"],
 }
-// The PO's two decisions: approve for development (New <-> Ready for Dev), accept (In Acceptance <-> Done).
-const PO_PAIRS = [["New", "Ready for Dev"], ["In Acceptance", "Done"]]
+// The PO's two decisions: approve (Ready for Approval <-> Ready for Dev), accept (In Acceptance <-> Done).
+const PO_PAIRS = [["Ready for Approval", "Ready for Dev"], ["In Acceptance", "Done"]]
+const APPROVAL = "Ready for Approval"
 const READY = "Ready for Dev"
 const PUSH_BACK_TO = "In Progress"
 
@@ -123,7 +128,10 @@ const PUSH_BACK_TO = "In Progress"
 function moveRule(role, from, to) {
   const cols = ROLE_COLUMNS[role] || []
   if (to === READY && role !== "PO") return "no"
+  if (to === APPROVAL && role !== "Designer" && role !== "PO") return "no"
   if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok"
+  // The PO sends a design back (Ready for Approval -> New), with a reason: /design draws it again.
+  if (role === "PO" && from === APPROVAL && to === "New") return "push-back"
   // The PO sends a story back from acceptance to Ready for Dev, with a reason: the factory takes it again.
   if (role === "PO" && from === "In Acceptance" && to === READY) return "push-back"
   if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok"
@@ -217,6 +225,7 @@ function normalizeTiming(t) {
     out.runs.unshift({ id: "run-" + String(out.run.started).replace(/\D/g, "").slice(0, 14), ...out.run })
   }
   delete out.run
+  for (const r of out.runs) r.kind ??= "discovery"
   return out
 }
 
@@ -337,7 +346,7 @@ async function reconcile() {
             !open.some((o) => o !== r && o.slug === slug)) ||
           open.find((r) => !r.slug && recent(r))
         if (mine) mine.slug = slug
-        else timing.runs.push({ id: runId(at), name: runName(slug, at), slug, started: at, auto: true })
+        else timing.runs.push({ id: runId(at), kind: "discovery", name: runName(slug, at), slug, started: at, auto: true })
       }
     }
     for (const item of board.items || []) {
@@ -351,7 +360,6 @@ async function reconcile() {
         // Back to New in the file is a reset (a reset branch, a new discovery reusing the key), never a
         // send-back: the ticket's next build belongs to a new run, not the one it was in before.
         if (status === "New" && last) delete rec.run
-        if ((status === READY || status === "In Progress") && item.type !== "Epic") assignRun(timing, board, item.key, at)
         changed = true
       }
       if (item.design && !rec.design) {
@@ -450,7 +458,7 @@ function findItem(board, key) {
 // → In Acceptance, anything else once work has started → In Progress.
 function epicStatus(statuses) {
   const s = statuses.map((x) => STATUSES.find((k) => k.toLowerCase() === String(x ?? "").trim().toLowerCase()) ?? "New")
-  if (!s.length || s.every((x) => x === "New" || x === READY)) return "New"
+  if (!s.length || s.every((x) => x === "New" || x === APPROVAL || x === READY)) return "New"
   if (s.every((x) => x === "Done")) return "Done"
   if (s.every((x) => x === "In Acceptance" || x === "Done")) return "In Acceptance"
   return "In Progress"
@@ -612,6 +620,24 @@ async function handle(req, res, port) {
     return send(res, 200, { now: isoNow(), version: BOARD_VERSION, timing: await reconcile(), factory: factoryState() })
   }
   if (req.method === "GET" && route === "/api/steplog") return send(res, 200, await stepLog(url.searchParams))
+  if (req.method === "GET" && route === "/api/briefs") return send(res, 200, await listBriefs())
+  if (req.method === "POST" && route === "/api/briefs") {
+    const name = briefName(url.searchParams.get("name"))
+    if (!name) throw new HttpError(400, "name must be a .md file name, e.g. polls-brief.md")
+    const body = await readBody(req, 256 * 1024)
+    await fsp.mkdir(BRIEFS_DIR, { recursive: true })
+    await fsp.writeFile(path.join(BRIEFS_DIR, name), body)
+    return send(res, 201, { name, path: "briefs/" + name })
+  }
+  const bm = route.match(/^\/api\/briefs\/([^/]+)\/discovery$/)
+  if (bm && req.method === "POST") {
+    const name = briefName(decodeURIComponent(bm[1]))
+    if (!name || !fs.existsSync(path.join(BRIEFS_DIR, name))) throw new HttpError(404, "No such brief in briefs/")
+    const body = await readJson(req)
+    const slug = text(body.slug, "slug", 60) || slugFromBrief(name)
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new HttpError(400, "slug must be kebab-case")
+    return send(res, 201, await startDiscovery(name, slug))
+  }
   if (req.method === "POST" && route === "/api/sessions") {
     const body = await readJson(req)
     const id = text(body.id, "id", 80, true)
@@ -637,8 +663,10 @@ async function handle(req, res, port) {
     const name = text(body.name, "name", 60, true)
     const slug = text(body.slug, "slug", 60)
     if (slug && !/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new HttpError(400, "slug must be kebab-case")
-    const run = { id: runId(), name, started: isoNow() }
+    const run = { id: runId(), kind: "discovery", name, started: isoNow() }
     if (slug) run.slug = slug
+    const brief = text(body.brief, "brief", 200)
+    if (brief && /^briefs\/[\w.-]+\.md$/.test(brief)) run.brief = brief
     await updateTiming((t) => {
       // Starting discovery again for the same feature replaces its open run, which has nothing yet.
       if (slug) t.runs = t.runs.filter((r) => r.saved || r.slug !== slug || Object.values(t.items).some((x) => x && x.run === r.id))
@@ -656,8 +684,16 @@ async function handle(req, res, port) {
     }
     const name = text(body.name, "name", 60, true)
     if (!body.summary || typeof body.summary !== "object") throw new HttpError(400, "summary is required")
-    const runs = (await readTiming()).runs
-    const current = runs.find((r) => (body.runId ? r.id === body.runId : r.started === body.summary.started))
+    const timingNow = await readTiming()
+    // A story's delivery (runId "story:<KEY>:<start>") is saved once, on the story's own record.
+    const story = typeof body.runId === "string" && body.runId.match(/^story:([A-Za-z][A-Za-z0-9]*-\d+):(\d+)$/)
+    if (story) {
+      const rec = timingNow.items[story[1]] || {}
+      const done = (rec.saved || {})[story[2]]
+      if (body.auto === true && done) return send(res, 200, { id: done, name })
+    }
+    const runs = timingNow.runs
+    const current = story ? null : runs.find((r) => (body.runId ? r.id === body.runId : r.started === body.summary.started))
     // An automatic save happens once per run, however many board tabs are open.
     if (body.auto === true && current && current.saved) return send(res, 200, { id: current.saved, name: current.name })
     const saved = isoNow()
@@ -672,22 +708,38 @@ async function handle(req, res, port) {
         r.saved = id
       })
     }
+    if (story) {
+      await updateTiming((t) => {
+        const rec = itemTiming(t, story[1])
+        rec.saved = { ...(rec.saved || {}), [story[2]]: id }
+      })
+    }
     return send(res, 201, run)
   }
 
   const d = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/design$/)
   if (d && req.method === "PUT") {
     const design = cleanDesign(await readJson(req))
+    let approvable = false
     const saved = await updateBoard((board) => {
       const item = findItem(board, d[1])
       item.design = design
+      // A story with its screens is ready for the PO: the board moves it, so nobody has to.
+      if (item.type !== "Epic" && (statusOf(item.status) ?? "New") === "New") {
+        item.status = APPROVAL
+        delete item.factory
+        approvable = true
+      }
       touch(item)
       return item.design
     })
+    const started = await designStartOf(d[1])
     await updateTiming((t) => {
       const rec = itemTiming(t, d[1])
-      if (rec.design) return false
-      rec.design = isoNow()
+      const at = isoNow()
+      rec.design = at
+      if (started) rec.designStart = new Date(started).toISOString()
+      if (approvable) rec.history.push({ status: APPROVAL, at, by: "design", role: "Designer" })
     })
     return send(res, 200, saved)
   }
@@ -813,6 +865,8 @@ async function handle(req, res, port) {
           throw new HttpError(403, `Only a PO moves a ticket to Done (send "role": "PO")`)
         } else if (status === READY && current !== READY) {
           throw new HttpError(403, `Only a PO moves a story to Ready for Dev (send "role": "PO")`)
+        } else if (status === APPROVAL && current !== APPROVAL) {
+          throw new HttpError(403, `Only a Designer or a PO moves a story to Ready for Approval (send "role")`)
         }
         item.status = status
         if (item.factory && status !== "New") delete item.factory // moved on: the stop is dealt with
@@ -846,7 +900,7 @@ async function handle(req, res, port) {
         rec.history.push(entry)
         // The build starts: the story joins its feature's run, or starts one (engineering has no
         // discovery, and a saved run is finished).
-        if (status === READY || status === "In Progress") assignRun(t, boardNow, key, entry.at)
+        void boardNow // a story's delivery line comes from its own history: no run to join
       })
       return send(res, 200, updated)
     }
@@ -1026,6 +1080,12 @@ async function stepLog(q) {
     for (const f of names.sort()) all.push(...(await eventsOf(path.join(LOGS_DIR, f), true)))
   } else if (source === "session") {
     for (const f of await sessionFiles(await readTiming())) all.push(...(await eventsOf(f, false)))
+    // Discovery the board started runs through factory.mjs: its events count as the session's.
+    try {
+      for (const f of await fsp.readdir(LOGS_DIR)) {
+        if (f.endsWith(".events.jsonl") && !/^[A-Za-z][A-Za-z0-9]*-\d+-/.test(f)) all.push(...(await eventsOf(path.join(LOGS_DIR, f), true)))
+      }
+    } catch {}
   }
   const events = all.filter((e) => e.at >= from && e.at <= to).sort((a, b) => a.at - b.at)
   // The step's own to-do list: the last TodoWrite, or the TaskCreate/TaskUpdate calls.
@@ -1081,6 +1141,85 @@ async function stepLog(q) {
     last: last ? { at: last.at, kind: last.kind, text: last.text } : null,
     outline: await outlineOf(q.get("file")),
   }
+}
+
+// When /design started on a story: its last Skill call for that key in the sessions and the factory
+// logs (within the last three hours). The design step on a story's line runs from there.
+async function designStartOf(key) {
+  const since = Date.now() - 3 * 3600 * 1000
+  const files = await sessionFiles(await readTiming())
+  try {
+    for (const f of await fsp.readdir(LOGS_DIR)) if (f.endsWith(".events.jsonl")) files.push(path.join(LOGS_DIR, f))
+  } catch {}
+  let best = 0
+  const re = new RegExp("(^|[^\\w-])" + key.replace(/[-]/g, "\\-") + "(?!\\d)")
+  for (const f of files) {
+    for (const e of await eventsOf(f, f.startsWith(LOGS_DIR))) {
+      if (e.kind === "tool" && e.tool === "Skill" && /^\/design\b/.test(e.text) && re.test(e.text) && e.at >= since && e.at > best) best = e.at
+    }
+  }
+  return best || null
+}
+
+// ---------------------------------------------------------------- briefs: drop one on the board, start discovery
+const BRIEFS_DIR = path.join(ROOT, "briefs")
+const briefName = (v) => {
+  const n = path.basename(String(v || ""))
+  return /^[\w][\w.-]{0,80}\.md$/.test(n) ? n : null
+}
+const slugFromBrief = (n) => "x-clone-" + n.replace(/(-brief)?\.md$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^x-clone-/, "")
+async function listBriefs() {
+  let names = []
+  try {
+    names = (await fsp.readdir(BRIEFS_DIR)).filter((n) => briefName(n))
+  } catch {}
+  const t = await readTiming()
+  const out = []
+  for (const n of names.sort()) {
+    const st = await fsp.stat(path.join(BRIEFS_DIR, n)).catch(() => null)
+    const runs = t.runs.filter((r) => r.brief === "briefs/" + n)
+    const run = runs[runs.length - 1] || null
+    out.push({ name: n, path: "briefs/" + n, size: st ? st.size : 0, mtime: st ? new Date(st.mtimeMs).toISOString() : null,
+      slug: run ? run.slug : slugFromBrief(n), run: run ? { id: run.id, started: run.started, pid: run.pid || null, alive: !!(run.pid && alive(run.pid)), exit: run.exit || null } : null })
+  }
+  return out
+}
+// Discovery for a brief, unattended, through factory.mjs with the discovery allowlist. The board
+// starts the run clock itself, so nothing depends on how the prompt was typed.
+async function startDiscovery(name, slug) {
+  if (!fs.existsSync(FACTORY)) throw new HttpError(409, "This repo has no factory.mjs: run /discovery in Claude instead")
+  const settings = path.join(ROOT, ".claude", "discovery-settings.json")
+  if (!fs.existsSync(settings) && !fs.existsSync(FACTORY_SETTINGS)) throw new HttpError(409, "No .claude/discovery-settings.json in this repo")
+  const t0 = await readTiming()
+  const busy = t0.runs.find((r) => r.brief === "briefs/" + name && r.pid && alive(r.pid))
+  if (busy) throw new HttpError(409, `Discovery for ${name} is already running`)
+  const at = isoNow()
+  const run = { id: runId(at), kind: "discovery", name: runName(slug, at), slug, brief: "briefs/" + name, started: at, by: "board" }
+  await fsp.mkdir(LOGS_DIR, { recursive: true })
+  const log = path.join(LOGS_DIR, `discovery-${slug}-${at.slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}.log`)
+  const fd = fs.openSync(log, "a")
+  const child = spawn(process.execPath, [FACTORY, `/discovery briefs/${name} ${slug}`], {
+    cwd: ROOT, detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, BOARD_RUN: run.id },
+  })
+  fs.closeSync(fd)
+  child.unref()
+  run.pid = child.pid
+  run.log = path.relative(ROOT, log)
+  await updateTiming((t) => {
+    // Starting discovery again for the same feature replaces an open run that has nothing yet.
+    t.runs = t.runs.filter((r) => r.saved || r.slug !== slug || Object.values(t.items).some((x) => x && x.run === r.id) || r.pid)
+    t.runs.push(run)
+  })
+  console.log(`Discovery: ${name} → ${slug} started (pid ${child.pid}, log ${run.log}).`)
+  tail(log, slug)
+  child.on("exit", (code) => {
+    console.log(`Discovery: ${slug} finished (exit ${code}).`)
+    updateTiming((t) => {
+      const r = t.runs.find((x) => x.id === run.id)
+      if (r) r.exit = { code, at: isoNow() }
+    }).catch(() => {})
+  })
+  return run
 }
 
 // ---------------------------------------------------------------- the factory, started by the board
@@ -1166,15 +1305,16 @@ function factoryState() {
 }
 
 // Print a running factory's log in this terminal, line by line, as it grows.
-let tailing = null
+const tailing = new Set()
+// Several at once (a build and a discovery): one watcher per file, each line prefixed with its run.
 function tail(file, key) {
-  if (tailing) fs.unwatchFile(tailing.file)
+  if (tailing.has(file)) return
   let pos = 0
   try {
     pos = fs.statSync(file).size
   } catch {}
   let rest = ""
-  tailing = { file }
+  tailing.add(file)
   fs.watchFile(file, { interval: 700 }, (cur) => {
     if (cur.size <= pos) return
     const fd = fs.openSync(file, "r")

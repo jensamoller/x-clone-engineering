@@ -204,11 +204,11 @@
         opacity: 0.55;
       }
 
-      /* Seven status columns; on narrow screens the board scrolls sideways
+      /* Eight status columns; on narrow screens the board scrolls sideways
          inside itself, never the whole page. */
       .columns {
         display: grid;
-        grid-template-columns: repeat(7, minmax(170px, 1fr));
+        grid-template-columns: repeat(8, minmax(150px, 1fr));
         gap: 12px;
         overflow-x: auto;
         padding-bottom: 8px;
@@ -759,6 +759,21 @@
       .runbar .tabs button { border: none; background: none; padding: 4px 14px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
       .runbar .tabs button[aria-pressed="true"] { background: var(--primary); color: #fff; }
       .runbar .run-pill[hidden], .runbar .factory-pill[hidden] { display: none; }
+      details.briefs { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 16px 12px; margin: 0 0 14px; box-shadow: var(--shadow); }
+      details.briefs summary { cursor: pointer; display: flex; align-items: baseline; gap: 10px; }
+      details.briefs h3 { display: inline; margin: 0; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+      details.briefs em { font-style: normal; font-size: 0.8rem; color: var(--text-muted); }
+      .briefs .drop { display: block; margin: 10px 0 6px; padding: 14px; border: 2px dashed var(--border); border-radius: 10px; text-align: center; font-size: 0.86rem; color: var(--text-secondary); cursor: pointer; }
+      .briefs .drop span { color: var(--text-muted); }
+      .briefs .drop.over { border-color: var(--primary); background: var(--primary-bg); color: var(--text); }
+      .briefs .brief { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(160px, 1fr) 190px auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--border); font-size: 0.86rem; }
+      .briefs .brief a { color: var(--text); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .briefs .bstate { color: var(--text-muted); font-size: 0.8rem; } .briefs .bstate.live { color: var(--primary); font-weight: 600; } .briefs .bstate.bad { color: #b4483a; }
+      .briefs input { font: inherit; font-size: 0.8rem; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text); min-width: 0; }
+      @media (max-width: 760px) { .briefs .brief { grid-template-columns: 1fr; } }
+      .kindtabs { display: inline-flex; border: 1px solid var(--border); border-radius: 20px; padding: 3px; background: var(--bg-secondary); margin-bottom: 14px; }
+      .kindtabs button { border: none; background: none; padding: 4px 14px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
+      .kindtabs button[aria-pressed="true"] { background: var(--primary); color: #fff; }
       .runbar .factory-pill { border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-weight: 600; font-size: 0.8rem; }
       .runbar .factory-pill[data-state="busy"] { border-color: var(--primary-border); color: var(--primary); }
       .runbar .factory-pill[data-state="busy"]::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-right: 6px; animation: board-pulse 1.2s ease-in-out infinite; }
@@ -860,7 +875,8 @@
       .lalert.quiet { background: rgba(215, 161, 42, 0.1); border-color: rgba(215, 161, 42, 0.45); } .lalert.quiet b { color: #a77a12; }
       .lwrap { overflow-x: auto; margin: 6px 0 2px; }
       .line { min-width: 980px; --lw: #d6cbbd; --lwb: #9c8b77; }
-      .lgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 6px; }
+      .lgrid { display: grid; grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr)); column-gap: 6px; }
+      .line.kind-delivery { min-width: 640px; }
       .lgrp { font-size: 0.62rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); border-top: 2px solid var(--border); padding-top: 3px; text-align: center; white-space: nowrap; overflow: hidden; }
       .lgrp.human { border-top-color: #e4cfa6; color: #b07d3a; }
       .lfloor { position: relative; height: 140px; margin-top: 6px; border-radius: 10px; background: linear-gradient(#f6f1ea 0 74%, #ebe2d6 74%); }
@@ -1460,16 +1476,19 @@
 
       // The board's columns, left to right. Anything else ("To Do" from
       // /sync-to-board, an empty status) is treated as New.
-      const COLUMNS = ["New", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"];
+      const COLUMNS = ["New", "Ready for Approval", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"];
 
       // Who may move a ticket where. board-server.mjs has the same table and enforces it.
+      // Ready for Approval: designed (the board moves a story there when its design is saved).
       // Ready for Dev is the PO's approval: only a PO moves a story into it, and the factory picks it up.
       const ROLE_COLUMNS = {
+        Designer: ["New", "Ready for Approval"],
         Developer: ["New", "Ready for Dev", "In Progress", "In Review"],
         QA: ["In Review", "In QA", "In Acceptance"],
-        PO: ["New", "Ready for Dev", "In Acceptance", "Done"],
+        PO: ["Ready for Approval", "Ready for Dev", "In Acceptance", "Done"],
       };
-      const PO_PAIRS = [["New", "Ready for Dev"], ["In Acceptance", "Done"]];
+      const PO_PAIRS = [["Ready for Approval", "Ready for Dev"], ["In Acceptance", "Done"]];
+      const APPROVAL = "Ready for Approval";
       const READY = "Ready for Dev";
       const PUSH_BACK_TO = "In Progress";
 
@@ -1477,7 +1496,10 @@
       function moveRule(role, from, to) {
         const cols = ROLE_COLUMNS[role] || [];
         if (to === READY && role !== "PO") return "no";
+        if (to === APPROVAL && role !== "Designer" && role !== "PO") return "no";
         if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok";
+        // The PO sends a design back (Ready for Approval -> New), with a reason: /design draws it again.
+        if (role === "PO" && from === APPROVAL && to === "New") return "push-back";
         // The PO sends a story back from acceptance to Ready for Dev, with a reason: the factory takes it again.
         if (role === "PO" && from === "In Acceptance" && to === READY) return "push-back";
         if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok";
@@ -1650,7 +1672,7 @@
       // An epic's status follows its stories (the board server applies the same rule).
       function epicStatus(children) {
         const cols = children.map(columnOf);
-        if (!cols.length || cols.every((c) => c === "New" || c === READY)) return "New";
+        if (!cols.length || cols.every((c) => c === "New" || c === APPROVAL || c === READY)) return "New";
         if (cols.every((c) => c === "Done")) return "Done";
         if (cols.every((c) => c === "In Acceptance" || c === "Done")) return "In Acceptance";
         return "In Progress";
@@ -1698,7 +1720,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.stop";
+      const BOARD_VERSION = "2026-12-08.runs2";
       let serverStale = null; // why the timing can't be trusted, or null
       let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
@@ -1710,13 +1732,17 @@
       const runOfItem = (key) => ((timing && timing.items && timing.items[key]) || {}).run;
       const MIN = 60000;
       // The steps of a run, in order. eta is the default in minutes, until saved runs give a median.
+      // Two kinds of run. Discovery, once per feature: brief to stories. Delivery, once per story: its
+      // design, your approval, the build, your acceptance. One discovery fans out into a delivery per story.
+      const DISCOVERY_STAGES = ["idea", "prd", "epics", "stories"];
+      const DELIVERY_STAGES = ["design", "approve", "ready", "progress", "review", "qa", "accept"];
       const STAGES = [
         { id: "idea", label: "Idea", group: "Discovery", eta: 4 },
         { id: "prd", label: "PRD", group: "Discovery", eta: 8 },
         { id: "epics", label: "Epics", group: "Discovery", eta: 4 },
         { id: "stories", label: "Stories", group: "Discovery", eta: 4 },
         { id: "design", label: "Design", group: "Design", eta: 6 },
-        { id: "check", label: "Your check", group: "PO", eta: 5, human: true },
+        { id: "approve", label: "Your approval", group: "PO", eta: 5, human: true, status: "Ready for Approval" },
         { id: "ready", label: "Ready for Dev", group: "Factory", eta: 1, status: "Ready for Dev" },
         { id: "progress", label: "In Progress", group: "Factory", eta: 14, status: "In Progress" },
         { id: "review", label: "In Review", group: "Factory", eta: 6, status: "In Review" },
@@ -1726,8 +1752,8 @@
       ];
       const HUMAN_COLOR = "#b07d3a";
       const GROUP_COLOR = { Discovery: "#8a9bb5", Design: "#9c8fd0", PO: "#5c8a5e", Factory: "#cc785c" };
-      const STATUS_COLOR = { "Ready for Dev": "#6b8fb3", "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
-      const ORDER = { New: 0, "Ready for Dev": 1, "In Progress": 2, "In Review": 3, "In QA": 4, "In Acceptance": 5, Done: 6 };
+      const STATUS_COLOR = { "Ready for Approval": "#5b8fd9", "Ready for Dev": "#6b8fb3", "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
+      const ORDER = { New: 0, "Ready for Approval": 1, "Ready for Dev": 2, "In Progress": 3, "In Review": 4, "In QA": 5, "In Acceptance": 6, Done: 7 };
       const ACCEPT = ORDER["In Acceptance"];
       const toMs = (iso) => (iso ? Date.parse(iso) : NaN);
       const ok = (n) => Number.isFinite(n);
@@ -1950,11 +1976,263 @@
         };
       }
 
+      // ---------------------------------------------------------------- briefs: drop one, start discovery
+      // A brief is the meeting's outcome (a transcript, a stakeholder's note). Drop its .md here, then
+      // press Start discovery: the board runs discovery unattended and its run appears below.
+      let briefsJson = "";
+      let briefsAt = 0;
+      async function refreshBriefs(force) {
+        const box = document.getElementById("briefs");
+        if (!box) return;
+        box.hidden = !(serverOnline && factory);
+        if (box.hidden) return;
+        if (!force && Date.now() - briefsAt < 4000) return;
+        briefsAt = Date.now();
+        let list = [];
+        try {
+          const res = await fetch("/api/briefs", { cache: "no-store" });
+          if (res.ok) list = await res.json();
+        } catch { return; }
+        const json = JSON.stringify(list);
+        if (json === briefsJson && !force) return;
+        if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't eat typing
+        briefsJson = json;
+        renderBriefs(box, list);
+      }
+      function renderBriefs(box, list) {
+        const open = (() => { try { return localStorage.getItem("board.briefs") !== "closed"; } catch { return true; } })();
+        const d = el("details", "briefs");
+        d.open = open;
+        d.addEventListener("toggle", () => { try { localStorage.setItem("board.briefs", d.open ? "open" : "closed"); } catch {} });
+        const sum = el("summary");
+        sum.appendChild(el("h3", null, "Briefs · " + list.length));
+        sum.appendChild(el("em", null, "drop one, then Start discovery"));
+        d.appendChild(sum);
+        const drop = el("label", "drop");
+        drop.innerHTML = "<b>Drop a brief here</b> (a .md file: the outcome of a meeting, a stakeholder's note) <span>or click to choose one</span>";
+        const input = el("input");
+        input.type = "file";
+        input.accept = ".md,text/markdown";
+        input.hidden = true;
+        drop.appendChild(input);
+        const upload = async (files) => {
+          for (const f of [...files].filter((x) => /\.md$/i.test(x.name))) {
+            const name = f.name.replace(/[^\w.-]+/g, "-");
+            try {
+              const res = await fetch("/api/briefs?name=" + encodeURIComponent(name), { method: "POST", body: await f.text(), headers: { "Content-Type": "text/markdown" } });
+              if (!res.ok) notify("Couldn't add " + name + ": " + ((await res.json().catch(() => ({}))).error || res.status));
+            } catch { notify("Couldn't add " + name); }
+          }
+          refreshBriefs(true);
+        };
+        input.addEventListener("change", () => upload(input.files));
+        ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+        ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+        drop.addEventListener("drop", (e) => { e.preventDefault(); upload(e.dataTransfer.files); });
+        d.appendChild(drop);
+        const eta = DISCOVERY_STAGES.reduce((n, id) => n + etaOf(id), 0);
+        list.forEach((b) => {
+          const row = el("div", "brief");
+          const a = el("a", null, b.name);
+          a.href = "/" + b.path;
+          a.target = "_blank";
+          a.rel = "noopener";
+          row.appendChild(a);
+          const st = b.run;
+          const state = !st ? "not started" : st.alive ? "discovery running since " + clock(toMs(st.started))
+            : st.exit ? (st.exit.code ? "stopped (exit " + st.exit.code + ")" : "discovery finished " + clock(toMs(st.exit.at))) : "discovery started " + clock(toMs(st.started));
+          row.appendChild(el("span", "bstate" + (st && st.alive ? " live" : st && st.exit && st.exit.code ? " bad" : ""), state));
+          const slug = el("input");
+          slug.value = b.slug;
+          slug.title = "The feature's slug: its files are docs/ideas/<slug>-idea.md and so on";
+          slug.disabled = !!(st && st.alive);
+          row.appendChild(slug);
+          const go = el("button", "btn primary", st ? "Start again" : "Start discovery");
+          go.type = "button";
+          go.disabled = !!(st && st.alive);
+          go.title = "Runs /discovery on this brief, unattended, on .claude/discovery-settings.json · about " + mins(eta);
+          go.addEventListener("click", async () => {
+            go.disabled = true;
+            try {
+              await api("/api/briefs/" + encodeURIComponent(b.name) + "/discovery", { slug: slug.value.trim() });
+              notify("Discovery started for " + b.name);
+            } catch (err) { notify(String(err.message || err)); }
+            runsFetchedAt = 0;
+            refreshBriefs(true);
+            refreshTiming();
+          });
+          row.appendChild(go);
+          d.appendChild(row);
+        });
+        box.replaceChildren(d);
+      }
+
+      // ---------------------------------------------------------------- the two kinds of run
+      const stageDef = (id) => STAGES.find((s) => s.id === id);
+      const sourceSlug = (item) => {
+        const m = String((item && item.source) || "").match(/^docs\/(?:stories|epics)\/(.+?)-(?:epic-\d+-stories|standalone-stories|epics)\.md/);
+        return m ? m[1] : null;
+      };
+      function finishRun(r, nowMs) {
+        const active = r.stages.filter((s) => s.state !== "skipped" && !s.final);
+        r.nowStage = r.stages.find((s) => s.state === "now" && !s.final) || null;
+        r.remaining = r.finished ? 0 : active.reduce((n, s) =>
+          n + (s.state === "done" ? 0 : s.state === "now" ? Math.max(0, s.eta - s.took) : s.eta), 0);
+        r.waiting = r.stages.filter((s) => s.human && (s.state === "done" || s.state === "now")).reduce((n, s) => n + (s.took || 0), 0);
+        r.over = r.nowStage ? Math.max(0, r.nowStage.took - r.nowStage.eta) : 0;
+        r.etaTotal = active.reduce((n, s) => n + s.eta, 0);
+        r.costUsd = Math.round(r.storyRows.reduce((n, x) => n + x.costUsd, 0) * 100) / 100;
+        r.turns = r.storyRows.reduce((n, x) => n + x.turns, 0);
+        r.sentBack = r.storyRows.reduce((n, x) => n + x.sentBack, 0);
+        r.refusals = r.storyRows.reduce((n, x) => n + x.refusals, 0);
+        return r;
+      }
+
+      // Discovery, once per feature: from the brief to its stories on the board.
+      function computeDiscovery(data, nowMs, run) {
+        const start = toMs(run.started);
+        const files = Object.entries(timing.files || {}).map(([p, at]) => [p, toMs(at)]).filter(([, t]) => ok(t) && t >= start - 1000);
+        const slugOfIdea = (p) => p.slice("docs/ideas/".length, -"-idea.md".length);
+        const ideas = files.filter(([p]) => /^docs\/ideas\/.+-idea\.md$/.test(p) && (!run.slug || slugOfIdea(p) === run.slug)).sort((a, b) => a[1] - b[1]);
+        const slug = run.slug || (ideas.length ? slugOfIdea(ideas[0][0]) : null);
+        const m = {};
+        if (slug && ideas.length) {
+          const times = (test) => files.filter(([p]) => test(p)).map(([, t]) => t);
+          m.idea = ideas[0][1];
+          const prd = times((p) => p === "docs/prds/" + slug + "-prd.md");
+          const ep = times((p) => p === "docs/epics/" + slug + "-epics.md");
+          const st = times((p) => p.startsWith("docs/stories/" + slug + "-epic-") && p.endsWith("-stories.md"));
+          if (prd.length) m.prd = Math.min(...prd);
+          if (ep.length) m.epics = Math.min(...ep);
+          if (st.length) m.stories = Math.max(...st);
+        }
+        const items = data.items || [];
+        const epics = slug ? items.filter((i) => i.type === "Epic" && String(i.source || "").startsWith("docs/epics/" + slug + "-epics.md")) : [];
+        const stories = items.filter((i) => i.type !== "Epic" && epics.some((e) => e.key === i.parent))
+          .sort((a, b) => Number(a.key.split("-").pop()) - Number(b.key.split("-").pop()));
+        // Putting the stories on the board is part of the Stories step.
+        if (ok(m.stories)) {
+          const seen = stories.map((x) => toMs((historyOf(x.key)[0] || {}).at)).filter((t) => ok(t) && t >= start);
+          if (seen.length) m.stories = Math.max(m.stories, ...seen);
+        }
+        let prev = start;
+        const stages = DISCOVERY_STAGES.map((id) => {
+          const out = { ...stageDef(id), eta: etaOf(id), state: "pending", took: null };
+          if (ok(m[id])) {
+            out.state = "done";
+            out.took = Math.max(0, m[id] - prev);
+            out.start = prev;
+            prev = m[id];
+          }
+          out.from = prev;
+          return out;
+        });
+        const finished = ok(m.stories) && stories.length > 0;
+        const exited = run.exit && !finished;
+        const firstOpen = stages.find((s) => s.state === "pending");
+        if (firstOpen && !exited) {
+          firstOpen.state = "now";
+          firstOpen.took = Math.max(0, nowMs - prev);
+        }
+        const end = finished ? m.stories : nowMs;
+        const r = {
+          kind: "discovery", run, start, slug, focus: null, epic: epics[0] || null, stories, stages,
+          finished, accepted: finished, reached: finished ? m.stories : NaN, elapsed: end - start, storyRows: [], factory: null,
+          // Discovery the board started, that ended before its stories: stopped, with where to look.
+          stop: exited ? { at: run.exit.at, reason: "Discovery ended before its stories were written" +
+            (run.exit.code ? " (exit " + run.exit.code + ")" : "") + ".", log: run.log || null, station: firstOpen ? firstOpen.id : "stories" } : null,
+        };
+        return finishRun(r, nowMs);
+      }
+
+      // Delivery, once per story: its design, your approval, the build, your acceptance. It comes from
+      // the story's own history since it last left New, so a story can't join the wrong run.
+      function computeDelivery(data, nowMs, item) {
+        const h = historyOf(item.key);
+        if (!h.length) return null;
+        const cur = columnOf(item);
+        const stoppedMark = item.factory && item.factory.state === "stopped" ? item.factory : null;
+        let lastNew = -1;
+        h.forEach((e, i) => { if (e.status === "New") lastNew = i; });
+        let entries;
+        if (cur === "New") {
+          if (!stoppedMark || lastNew < 1) return null; // in New and not stopped: no delivery going on
+          let prevNew = -1;
+          for (let i = lastNew - 1; i >= 0; i--) if (h[i].status === "New") { prevNew = i; break; }
+          entries = h.slice(prevNew + 1, lastNew + 1);
+        } else entries = h.slice(lastNew + 1);
+        // A story the board only ever saw in the file (seeded, or Done before the board ran) wasn't delivered here.
+        if (!entries.length || entries.every((e) => e.by === "seen" || e.by === "file")) return null;
+        const rec = (timing.items || {})[item.key] || {};
+        const cycleStart = toMs(entries[0].at);
+        const designStart = toMs(rec.designStart);
+        const fromDesign = entries[0].status === APPROVAL;
+        const start = fromDesign && ok(designStart) && designStart <= cycleStart && cycleStart - designStart < 3 * 3600 * 1000 ? designStart : cycleStart;
+        const endOf = (i) => (i + 1 < entries.length ? toMs(entries[i + 1].at) : cur === "New" ? toMs(entries[i].at) : nowMs);
+        const inStatus = {};
+        const entered = new Set();
+        entries.forEach((e, i) => {
+          entered.add(e.status);
+          inStatus[e.status] = (inStatus[e.status] || 0) + Math.max(0, endOf(i) - toMs(e.at));
+        });
+        const maxOrder = Math.max(...entries.map((e) => ORDER[e.status] ?? 0), ORDER[cur] ?? 0);
+        const stages = DELIVERY_STAGES.map((id) => {
+          const out = { ...stageDef(id), eta: etaOf(id), state: "pending", took: null };
+          if (id === "design") {
+            if (fromDesign) {
+              out.state = "done";
+              out.took = start < cycleStart ? cycleStart - start : 0;
+              out.start = start;
+            } else out.state = "skipped";
+            out.from = cycleStart;
+            return out;
+          }
+          const st = out.status;
+          if (cur === st && cur !== "New") {
+            out.state = "now";
+            out.took = inStatus[st] || 0;
+          } else if (entered.has(st) || (st === "In Acceptance" && cur === "Done")) {
+            out.state = "done";
+            out.took = inStatus[st] || 0;
+          } else if (maxOrder > ORDER[st]) out.state = "skipped";
+          return out;
+        });
+        const doneAt = cur === "Done" ? toMs((entries.filter((e) => e.status === "Done").pop() || {}).at) : NaN;
+        const reached = reachedAt(item.key);
+        const finished = cur === "In Acceptance" || cur === "Done";
+        const accepted = cur === "Done";
+        const built = Math.min(...["Ready for Dev", "In Progress"].map((st) => toMs((entries.find((e) => e.status === st) || {}).at)).filter(ok));
+        const row = storyNumbers(item, start - 1000, nowMs);
+        const epic = (data.items || []).find((i) => i.key === item.parent) || null;
+        const r = {
+          kind: "delivery", start, slug: sourceSlug(item) || sourceSlug(epic), focus: item, epic, stories: [item], stages,
+          finished, accepted, reached, elapsed: (accepted && ok(doneAt) ? doneAt : nowMs) - start,
+          storyRows: row ? [row] : [], factory: finished && ok(built) && ok(reached) ? reached - built : null,
+          stop: stoppedMark ? { at: stoppedMark.at, reason: stoppedMark.reason, log: stoppedMark.log, station: "progress" } : null,
+          run: { id: "story:" + item.key + ":" + start, name: item.key + " · " + (item.title || ""), started: new Date(start).toISOString(),
+            saved: (rec.saved || {})[String(start)] || null, kind: "delivery", key: item.key },
+        };
+        return finishRun(r, nowMs);
+      }
+
+      // Every run worth computing: the discovery runs, and a delivery line for every story in delivery.
+      function allRuns(nowMs) {
+        if (!(serverOnline && timing && currentData)) return [];
+        const out = runsOf().filter((run) => (run.kind || "discovery") === "discovery").map((run) => computeDiscovery(currentData, nowMs, run));
+        (currentData.items || []).filter((i) => i.type !== "Epic").forEach((i) => {
+          const r = computeDelivery(currentData, nowMs, i);
+          if (r) out.push(r);
+        });
+        return out;
+      }
+
       // What a saved run keeps: seconds per step, and per story.
       function summarize(r) {
         const stages = {};
         r.stages.forEach((s) => { if (s.state === "done") stages[s.id] = Math.round(s.took / 1000); });
         return {
+          kind: r.kind || "discovery",
+          key: r.focus ? r.focus.key : null,
           started: r.run.started,
           slug: r.slug,
           epic: r.epic ? r.epic.key + " · " + (r.epic.title || "") : null,
@@ -2117,12 +2395,14 @@
       }
 
       function renderPipeline(r, pipe, named) {
-        const h = el("h3", null, "Run pipeline" + (named ? " · " + r.run.name : "") +
-          (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
-        const best = savedRunsList.map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
+        const h = el("h3", null, r.kind === "delivery"
+          ? "Story " + r.focus.key + " · " + (r.focus.title || "") + (r.epic ? " · " + r.epic.key : "")
+          : "Discovery · " + (r.slug || r.run.name) + (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
+        const best = savedRunsList.filter((x) => ((x.summary || {}).kind || "delivery") === (r.kind || "discovery"))
+          .map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
         const sub = r.finished
-          ? "brief → acceptance · " + (r.accepted ? "done in " : "built in ") + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
-          : "brief → acceptance · " + mins(r.elapsed) + " so far · ETA ~" + mins(r.elapsed + r.remaining) +
+          ? (r.kind === "delivery" ? "design → acceptance · " : "brief → stories · ") + (r.accepted ? "done in " : "built in ") + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
+          : (r.kind === "delivery" ? "design → acceptance · " : "brief → stories · ") + mins(r.elapsed) + " so far · ETA ~" + mins(r.elapsed + r.remaining) +
             (best.length ? " (best saved run: " + mins(Math.min(...best) * 1000) + ")" : "");
         h.appendChild(el("em", null, sub));
         const head = el("summary");
@@ -2198,6 +2478,7 @@
       const hms = (t) => { const d = new Date(t); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()); };
 
       function stationsOf(r) {
+        if (r.kind === "delivery") return r.stages;
         return [{ id: "brief", label: "Brief", group: "Run", state: "done", took: 0, start: r.start, end: r.start }, ...r.stages];
       }
       function docFile(r, id) {
@@ -2206,6 +2487,7 @@
         const files = Object.keys(timing.files).filter((f) => f.startsWith(dir) && f.endsWith(".md"));
         const mine = files.filter((f) => r.slug && f.includes(r.slug));
         const pick = (mine.length ? mine : files).sort((a, b) => toMs(timing.files[a]) - toMs(timing.files[b]));
+        if (id === "design" && r.epic) return files.find((f) => f === "docs/designs/" + r.epic.key + "/design.md") || null;
         return id === "design" ? pick.find((f) => /design\.md$/.test(f)) || pick[0] || null : pick[0] || null;
       }
       // A station's time window: discovery steps from their start to their end; factory steps from the
@@ -2229,8 +2511,8 @@
         return null;
       }
       function screenOf(r, s, live) {
-        if (s.id === "brief") return escapeHtml(r.slug || r.run.name) + "<br>started " + clock(r.start);
-        if (s.id === "check") return "👤<br>" + (s.state === "done" ? "approved " + escapeHtml(r.focus ? r.focus.key : "") : s.state === "now" ? "waiting for you<br>" + mins(s.took) : "you");
+        if (s.id === "brief") return escapeHtml(r.run.brief ? r.run.brief.replace(/^briefs\//, "") : r.slug || r.run.name) + "<br>started " + clock(r.start);
+        if (s.id === "approve") return "👤<br>" + (s.state === "done" ? "approved" : s.state === "now" ? "waiting for you<br>" + mins(s.took) : s.state === "skipped" ? "not in this run" : "you");
         if (s.id === "accept") return "👤<br>" + (r.accepted ? "✓ accepted" : s.state === "now" ? "waiting for you" : "you, with<br>the videos");
         if (s.id === "ready") return "";
         if (s.state === "now") return live && live.last ? '<span class="lv">' + escapeHtml(live.last.text).slice(0, 70) + "</span>" : '<span class="lv">working…</span>';
@@ -2268,8 +2550,8 @@
         const st = stateOf(r.run.id);
         const all = stationsOf(r);
         const nowStation = all.find((s) => s.state === "now") || null;
-        const stopped = r.focus && r.focus.factory && r.focus.factory.state === "stopped" ? r.focus.factory : null;
-        const selId = st.sel || (stopped ? "progress" : nowStation ? nowStation.id : r.finished ? "accept" : "brief");
+        const stopped = r.stop || null;
+        const selId = st.sel || (stopped ? stopped.station : nowStation ? nowStation.id : r.finished ? all[all.length - 1].id : all[0].id);
         const live = nowStation ? logs.get(r.run.id + ":" + nowStation.id) : null;
         // How long the running step has said nothing: its last event, or the factory's log.
         let quietMs = 0;
@@ -2285,17 +2567,18 @@
         const doneAt = r.accepted && r.focus ? historyOf(r.focus.key).filter((e) => e.status === "Done").map((e) => toMs(e.at)).pop() : NaN;
         const waitText = nowStation && nowStation.id === "ready"
           ? (factory && factory.off ? "Ready for Dev · the factory is off" : "Ready for Dev · waiting for the factory")
-          : nowStation && nowStation.human ? (nowStation.id === "check" ? "Your check · approve a story" : "Acceptance · accept or send back") + " · " + mins(nowStation.took)
-          : "nothing running · next: approve a story (drag it to Ready for Dev)";
+          : nowStation && nowStation.human ? (nowStation.id === "approve" ? "Your approval · drag " + r.focus.key + " to Ready for Dev" : "Acceptance · accept or send back") + " · " + mins(nowStation.took)
+          : "nothing running";
         const badge = el("span", "lstate " + runState,
-          runState === "done" ? "✓ Done" + (ok(doneAt) ? " · accepted " + clock(doneAt) : "")
-          : runState === "failed" ? "⛔ Stopped · " + r.focus.key
+          runState === "done" ? (r.kind === "discovery" ? "✓ Done · " + r.stories.length + " stories on the board" : "✓ Done" + (ok(doneAt) ? " · accepted " + clock(doneAt) : ""))
+          : runState === "failed" ? "⛔ Stopped · " + (r.focus ? r.focus.key : r.slug || "")
           : runState === "running" ? "● Running · " + nowStation.label
           : "On hold · " + waitText);
         if (runState === "waiting") badge.prepend(el("i", "pz"));
         const title = pipe.querySelector("summary h3");
         if (title) title.insertBefore(badge, title.querySelector("em"));
-        const line = el("div", "line run-" + runState);
+        const line = el("div", "line run-" + runState + " kind-" + (r.kind || "discovery"));
+        line.style.setProperty("--n", all.length);
         line.style.setProperty("--sync1", -(nowMs % 1000) + "ms");
         line.style.setProperty("--sync2", -(nowMs % 1200) + "ms");
         // Group brackets above the machines.
@@ -2316,7 +2599,7 @@
         const mrow = el("div", "lgrid lmrow");
         const labs = el("div", "lgrid llabs");
         all.forEach((s) => {
-          const isStop = stopped && s.id === "progress" && s.state !== "done" && s.state !== "now";
+          const isStop = stopped && s.id === stopped.station && s.state !== "now";
           const isQuiet = s === nowStation && quietMs > QUIET;
           const cls = "ls " + (s.state || "") + (s.human ? " human" : "") + (s.id === "ready" ? " hop" : "") + (s.id === selId ? " sel" : "") +
             (isStop ? " stopped" : "") + (isQuiet ? " quiet" : "");
@@ -2351,12 +2634,11 @@
           hold.appendChild(document.createTextNode("On hold · waiting for you: " + (nowStation ? nowStation.label : "approve a story")));
           floor.appendChild(hold);
         }
-        // The work on the belt: a document stack until the PO's check, then the story's box.
+        // The work on the belt: a feature's documents in discovery, a story's box in delivery.
         const lastDone = all.reduce((k, s, i) => (s.state === "done" ? i : k), 0);
-        const at = r.accepted ? all.length - 1 : stopped ? all.findIndex((s) => s.id === "progress")
+        const at = r.accepted ? all.length - 1 : stopped ? Math.max(0, all.findIndex((s) => s.id === stopped.station))
           : nowStation ? all.indexOf(nowStation) : r.finished ? all.length - 1 : lastDone;
-        const box = all.findIndex((s) => s.id === "check");
-        const kind = at > box || (at === box && all[box].state === "done") ? "box" : "doc";
+        const kind = r.kind === "delivery" ? "box" : "doc";
         const item = el("div", "litem " + kind + (runState === "done" ? " done" : runState === "failed" ? " failed" : ""));
         item.innerHTML = kind === "doc" ? "<i></i><i></i><i></i>" : escapeHtml(r.focus ? r.focus.key : "");
         const left = (k) => "calc(" + ((k + 0.5) / all.length) * 100 + "% - " + (kind === "doc" ? 13 : 21) + "px)";
@@ -2382,7 +2664,13 @@
         const wrap = el("div", "lwrap");
         wrap.appendChild(line);
         pipe.appendChild(wrap);
-        if (stopped) {
+        if (stopped && r.kind === "discovery") {
+          const a = el("div", "lalert");
+          a.innerHTML = "<b>⛔ Discovery for " + escapeHtml(r.slug || "") + " stopped at " + clock(Date.parse(stopped.at)) + ".</b> " +
+            escapeHtml(stopped.reason || "") + (stopped.log ? ' <span class="lp">Log: ' + escapeHtml(stopped.log) + "</span>" : "") +
+            "<br>Click the stopped station for what it did. Fix the brief if needed, then press Start discovery again.";
+          pipe.appendChild(a);
+        } else if (stopped) {
           const a = el("div", "lalert");
           a.innerHTML = "<b>⛔ The factory stopped on " + escapeHtml(r.focus.key) + " at " + clock(Date.parse(stopped.at)) + ".</b> " +
             escapeHtml(stopped.reason || "") + (stopped.log ? ' <span class="lp">Log: ' + escapeHtml(stopped.log) + "</span>" : "") +
@@ -2399,6 +2687,16 @@
         pipe.appendChild(dr);
       }
 
+      // One story, as the PO approves it: its criteria and its screens.
+      function storyCard(item) {
+        if (!item) return "";
+        const crit = Array.isArray(item.acceptanceCriteria) ? item.acceptanceCriteria : [];
+        const screens = item.design && Array.isArray(item.design.screens) ? item.design.screens : [];
+        return '<div class="apphead">' + escapeHtml(item.key) + " · " + crit.length + " criteria · " + screens.length + " screen" + (screens.length === 1 ? "" : "s") + "</div>" +
+          crit.map((c, k) => '<div class="app"><span class="sub2">AC' + (k + 1) + "</span>" + escapeHtml(String(c)) + "</div>").join("") +
+          screens.map((sc) => '<div class="app"><a href="/' + escapeHtml(sc.html || "") + '" target="_blank" rel="noopener">🎨 ' + escapeHtml(sc.title || "Screen") + " ›</a></div>").join("");
+      }
+
       // The PO's check: the run's stories in the order to approve them, with what each needs first.
       function approvalList(r) {
         if (!r.epic || !currentData) return '<div class="dim">No stories for this run yet.</div>';
@@ -2408,17 +2706,18 @@
         if (!stories.length) return '<div class="dim">No stories for this run yet.</div>';
         const done = (k) => { const d = items.find((x) => x.key === k); return d && columnOf(d) === "Done"; };
         let firstMarked = false;
-        return '<div class="apphead">Approve by dragging to Ready for Dev, as the PO</div>' + stories.map((x) => {
+        return '<div class="apphead">The stories, in order: design, then approve</div>' + stories.map((x) => {
           const col = columnOf(x);
           const deps = (Array.isArray(x.dependsOn) ? x.dependsOn : []).filter((k) => !done(k));
           const crit = Array.isArray(x.acceptanceCriteria) ? x.acceptanceCriteria.length : 0;
           const screens = x.design && Array.isArray(x.design.screens) ? x.design.screens.length : 0;
           let tag;
-          if (col !== "New") tag = '<span class="tag on">' + escapeHtml(col) + "</span>";
+          if (col === APPROVAL) tag = '<span class="tag go">ready for your approval</span>';
+          else if (col !== "New") tag = '<span class="tag on">' + escapeHtml(col) + "</span>";
           else if (x.factory && x.factory.state === "stopped") tag = '<span class="tag bad">stopped: fix first</span>';
           else if (deps.length) tag = '<span class="tag">after ' + escapeHtml(deps.join(", ")) + "</span>";
-          else if (!firstMarked) { firstMarked = true; tag = '<span class="tag go">approve this first</span>'; }
-          else tag = '<span class="tag">ready to approve</span>';
+          else if (!firstMarked) { firstMarked = true; tag = '<span class="tag go">design this next</span>'; }
+          else tag = '<span class="tag">to design</span>';
           return '<div class="app"><a href="#' + escapeHtml(x.key) + '"><b>' + escapeHtml(x.key) + "</b> " + escapeHtml(x.title || "") + "</a>" +
             '<span class="sub2">' + crit + " criteria · " + (screens ? screens + " screen" + (screens > 1 ? "s" : "") : "no design yet") + "</span>" + tag + "</div>";
         }).join("");
@@ -2463,9 +2762,9 @@
         const chip = d.querySelector(".chip");
         chip.className = "chip " + (s.state === "now" ? "live" : s.state === "done" ? "past" : "");
         const win = windowOf(r, s, nowMs);
-        const stopHere = s.id === "progress" && r.focus && r.focus.factory && r.focus.factory.state === "stopped" && s.state !== "now";
+        const stopHere = r.stop && s.id === r.stop.station && s.state !== "now";
         if (stopHere) chip.className = "chip stop";
-        chip.textContent = stopHere ? "stopped " + clock(Date.parse(r.focus.factory.at)) : s.state === "now" ? "live" : s.state === "done" ? (win ? "finished " + clock(win[1]) : "done") : s.state === "skipped" ? "not in this run" : "not started";
+        chip.textContent = stopHere ? "stopped " + clock(Date.parse(r.stop.at)) : s.state === "now" ? "live" : s.state === "done" ? (win ? "finished " + clock(win[1]) : "done") : s.state === "skipped" ? "not in this run" : "not started";
         const [t] = labelText(r, s);
         const lg = logs.get(r.run.id + ":" + s.id);
         const meta = [t];
@@ -2490,7 +2789,7 @@
         const steps = panel(".lsteps"), log = panel(".llog"), side = panel(".lside");
         // Human steps and the queue: the board's own record (moves and comments), not a session.
         if (s.human || s.id === "ready" || s.id === "brief") {
-          steps.innerHTML = (s.id === "check" || s.id === "ready") ? approvalList(r) : "";
+          steps.innerHTML = s.id === "approve" || s.id === "ready" ? storyCard(r.focus) : "";
           const rows = [];
           if (s.id === "brief") rows.push([r.start, "Run started: " + r.run.name]);
           const win = windowOf(r, s, nowMs);
@@ -2506,11 +2805,11 @@
             });
           }
           log.innerHTML = rows.length ? rows.sort((a, b) => a[0] - b[0]).map(([t, x]) => '<div><span class="n">' + hms(t) + "</span>" + escapeHtml(x) + "</div>").join("")
-            : '<div class="dim">' + (s.id === "check" ? "Approve a story by dragging it to Ready for Dev, as the PO." : s.id === "accept" ? "Accept by dragging the story to Done, or send it back to Ready for Dev with a reason." : "Nothing yet.") + "</div>";
+            : '<div class="dim">' + (s.id === "approve" ? "Approve it by dragging it to Ready for Dev, as the PO, or send the design back to New with a reason." : s.id === "accept" ? "Accept by dragging the story to Done, or send it back to Ready for Dev with a reason." : "Nothing yet.") + "</div>";
           const design = docFile(r, "design");
           side.innerHTML = (s.human ? '<h4>Waiting for a person</h4><div class="dim">' + (s.state === "now" ? "Waiting " + mins(s.took) + "." : s.state === "done" ? "Took " + mins(s.took) + "." : "Not yet.") + "</div>" : "") +
-            (s.id === "check" ? "<h4>Before you approve</h4>" +
-              "<div><span>Look at every screen of the story you approve</span></div>" +
+            (s.id === "approve" ? "<h4>Before you approve</h4>" +
+              "<div><span>Look at every screen of this story, and that each criterion is in one</span></div>" +
               "<div><span>Read the decisions discovery made without asking (end of discovery, and Open questions in the design note)</span></div>" +
               (design ? '<a href="/' + escapeHtml(design) + '" target="_blank" rel="noopener">Open the design note ›</a>' : "") : "");
           return;
@@ -2523,7 +2822,8 @@
         if (lg && lg.agents && lg.agents.length) {
           sh += lg.agents.map((a) => '<div class="sub"><span>↳ agent ' + escapeHtml(a.type) + "</span><span>" + (a.end ? mmss(a.end - a.at) : "…") + "</span></div>").join("");
         }
-        steps.innerHTML = sh || '<div class="dim">' + (lg ? "No step list for this step." : s.state === "pending" ? "Not started." : "Loading…") + "</div>";
+        steps.innerHTML = r.kind === "discovery" && s.id === "stories" && s.state === "done" ? approvalList(r)
+          : sh || '<div class="dim">' + (lg ? "No step list for this step." : s.state === "pending" ? "Not started." : "Loading…") + "</div>";
         // The log.
         if (lg && lg.events) {
           log.innerHTML = lg.events.length ? lg.events.map((e) => {
@@ -2723,15 +3023,29 @@
       }
 
       // ---------------------------------------------------------------- Metrics
+      let metricsKind = null;
       function renderMetrics(rs) {
         const root = el("div", "metrics");
         root.id = "metrics";
         // Every run once: its saved copy when it has been saved, else as it stands now. The newest
         // run is compared with the one before it by default.
-        const all = savedRunsList.slice();
+        let all = savedRunsList.slice();
         rs.filter((r) => !r.run.saved).forEach((r) => all.push({
           id: "live:" + r.run.id, name: r.run.name + " (running)", saved: new Date().toISOString(), summary: summarize(r),
         }));
+        // Compare like with like: a story's delivery with another's, a feature's discovery with another's.
+        const kindOf = (x) => ((x && x.summary) || {}).kind || "delivery";
+        if (!metricsKind) metricsKind = "delivery";
+        const tabs = el("div", "kindtabs");
+        [["delivery", "Stories (delivery)"], ["discovery", "Features (discovery)"]].forEach(([k, label]) => {
+          const b = el("button", null, label + " · " + all.filter((x) => kindOf(x) === k).length);
+          b.type = "button";
+          b.setAttribute("aria-pressed", String(metricsKind === k));
+          b.addEventListener("click", () => { metricsKind = k; compareSel = null; updateTiming(); });
+          tabs.appendChild(b);
+        });
+        root.appendChild(tabs);
+        all = all.filter((x) => kindOf(x) === metricsKind);
         all.sort((a, b) => String((a.summary || {}).started || a.saved).localeCompare(String((b.summary || {}).started || b.saved)));
         const newest = rs.slice().sort((a, b) => a.start - b.start).pop();
         const currentId = newest ? newest.run.saved || "live:" + newest.run.id : null;
@@ -2845,8 +3159,8 @@
         pw.appendChild(lg);
         const split = (x) => {
           const st = (x && x.summary && x.summary.stages) || {};
-          const wait = (st.check || 0) + (st.accept || 0);
-          const work = Object.entries(st).filter(([k]) => k !== "check" && k !== "accept").reduce((n, [, v]) => n + (ok(v) ? v : 0), 0);
+          const wait = (st.check || 0) + (st.approve || 0) + (st.accept || 0);
+          const work = Object.entries(st).filter(([k]) => k !== "check" && k !== "approve" && k !== "accept").reduce((n, [, v]) => n + (ok(v) ? v : 0), 0);
           return [work, wait];
         };
         const pair = (A ? [A, B] : [B]).map((x) => [x, ...split(x)]);
@@ -2916,24 +3230,29 @@
 
       // ---------------------------------------------------------------- refresh
       // The runs worth showing: every run still going, and the ones finished in the last 12 hours.
+      // Each feature's discovery first, then its stories' deliveries; finished ones for 12 hours.
       function visibleRuns(all, nowMs) {
-        return all
-          .filter((r) => r && (!r.run.saved || nowMs - r.start < 12 * 3600 * 1000))
-          .sort((a, b) => a.start - b.start)
-          .slice(-4);
+        const recent = (r) => !r.accepted || nowMs - (r.start + r.elapsed) < 12 * 3600 * 1000;
+        // A discovery run with nothing in it after two hours is a stray (a mistyped prompt): not shown.
+        const real = (r) => r.kind !== "discovery" || r.stages.some((s) => s.state === "done") || r.run.pid || nowMs - r.start < 2 * 3600 * 1000;
+        const shown = all.filter((r) => r && real(r) && recent(r));
+        const order = (r) => {
+          const d = shown.find((x) => x.kind === "discovery" && x.slug && x.slug === r.slug);
+          return (d ? d.start : r.start) + (r.kind === "discovery" ? 0 : 1);
+        };
+        return shown.sort((a, b) => order(a) - order(b) || a.start - b.start).slice(-10);
       }
 
       function updateTiming() {
         const nowMs = Date.now();
-        const all = serverOnline && timing && currentData
-          ? runsOf().map((run) => computeRun(currentData, nowMs, run)).filter(Boolean) : [];
+        const all = allRuns(nowMs);
         const shown = visibleRuns(all, nowMs);
         updateRunbar(shown);
-        // A run's story is accepted: save the run by itself, once, so Metrics has it with nobody clicking.
+        // A run is finished (a feature's stories written, a story accepted): saved by itself, once.
         all.forEach((r) => {
           if (!r.accepted || r.run.saved || autoSaving.has(r.run.id)) return;
           autoSaving.add(r.run.id);
-          api("/api/runs", { name: r.run.name, summary: summarize(r), runId: r.run.id, auto: true })
+          api("/api/runs", { name: r.run.name, summary: summarize(r), runId: r.kind === "delivery" ? "story:" + r.focus.key + ":" + r.start : r.run.id, auto: true })
             .then(() => { runsFetchedAt = 0; return refreshTiming(); })
             .catch(() => {})
             .finally(() => { autoSaving.delete(r.run.id); });
@@ -2945,6 +3264,7 @@
         }
         renderPipelines(shown);
         refreshLogs(shown);
+        refreshBriefs();
         document.querySelectorAll(".tk[data-timing-key]").forEach((box) => {
           if (serverOnline && timing) fillCardTiming(box, nowMs);
           else box.replaceChildren();
@@ -3050,6 +3370,11 @@
         board.replaceChildren();
 
         // The run pipelines, one per run: brief to acceptance, filled in by updateTiming().
+        const briefs = el("div", "briefsbox");
+        briefs.id = "briefs";
+        briefs.hidden = true;
+        board.appendChild(briefs);
+        briefsJson = "";
         const pipes = el("div", "pipes");
         pipes.id = "pipelines";
         pipes.hidden = true;
