@@ -758,7 +758,14 @@
       .runbar .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 20px; padding: 3px; background: var(--bg-secondary); }
       .runbar .tabs button { border: none; background: none; padding: 4px 14px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
       .runbar .tabs button[aria-pressed="true"] { background: var(--primary); color: #fff; }
-      .runbar .run-pill[hidden] { display: none; }
+      .runbar .run-pill[hidden], .runbar .factory-pill[hidden] { display: none; }
+      .runbar .factory-pill { border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-weight: 600; font-size: 0.8rem; }
+      .runbar .factory-pill[data-state="busy"] { border-color: var(--primary-border); color: var(--primary); }
+      .runbar .factory-pill[data-state="busy"]::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-right: 6px; animation: board-pulse 1.2s ease-in-out infinite; }
+      .runbar .factory-pill[data-state="on"] { color: var(--success); }
+      .runbar .factory-pill[data-state="off"] { color: var(--text-muted); }
+      @keyframes board-pulse { 50% { opacity: 0.3; } }
+      @media (prefers-reduced-motion: reduce) { .runbar .factory-pill::before { animation: none !important; } }
       .pipe { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 18px; box-shadow: var(--shadow); }
       .pipe[hidden] { display: none; }
       .pipe > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
@@ -1326,6 +1333,8 @@
         const cols = ROLE_COLUMNS[role] || [];
         if (to === READY && role !== "PO") return "no";
         if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok";
+        // The PO sends a story back from acceptance to Ready for Dev, with a reason: the factory takes it again.
+        if (role === "PO" && from === "In Acceptance" && to === READY) return "push-back";
         if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok";
         if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from) && COLUMNS.indexOf(from) > COLUMNS.indexOf(PUSH_BACK_TO)) return "push-back";
         return "no";
@@ -1544,8 +1553,9 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.ready";
+      const BOARD_VERSION = "2026-12-08.auto";
       let serverStale = null; // why the timing can't be trusted, or null
+      let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
       function runsOf() {
         if (!timing) return [];
@@ -1620,11 +1630,11 @@
         });
         return out;
       }
-      // How often work went back to In Progress after review, QA or acceptance.
+      // How often work went back (to In Progress, or to Ready for Dev from acceptance) after review, QA or acceptance.
       function sentBacks(key, from) {
         let n = 0, prev = null;
         historyOf(key).forEach((e) => {
-          if (toMs(e.at) >= from && e.status === "In Progress" && prev && ORDER[prev] > ORDER["In Progress"]) n++;
+          if (toMs(e.at) >= from && (e.status === "In Progress" || e.status === READY) && prev && ORDER[prev] > ORDER["In Progress"]) n++;
           prev = e.status;
         });
         return n;
@@ -1824,6 +1834,10 @@
         info.id = "runInfo";
         bar.appendChild(pill);
         bar.appendChild(info);
+        const fac = el("span", "factory-pill");
+        fac.id = "factoryInfo";
+        fac.hidden = true;
+        bar.appendChild(fac);
         bar.appendChild(el("span", "spacer"));
         const tabs = el("span", "tabs");
         tabs.setAttribute("role", "group");
@@ -1857,6 +1871,21 @@
         if (stale) {
           stale.hidden = !serverStale;
           stale.textContent = serverStale || "";
+        }
+        const fac = document.getElementById("factoryInfo");
+        if (fac) {
+          fac.hidden = !factory;
+          if (factory) {
+            const r = factory.running;
+            const mins = r ? Math.max(0, Math.round((Date.now() - toMs(r.started)) / 60000)) : 0;
+            let t = r ? "Factory building " + r.key + " · " + mins + " min"
+              : factory.off ? "Factory off: " + factory.off
+              : "Factory on: drag a story to Ready for Dev";
+            const elsewhere = (factory.watchers || []).filter((e) => e !== "*");
+            if (elsewhere.length) t += " · " + elsewhere.join(", ") + " built in another checkout";
+            fac.textContent = t;
+            fac.dataset.state = r ? "busy" : factory.off ? "off" : "on";
+          }
         }
         if (!pill || !info) return;
         info.replaceChildren();
@@ -2346,6 +2375,7 @@
           if (res.ok) {
             const body = await res.json();
             timing = body.timing;
+            factory = body.factory || null;
             serverStale = body.version === BOARD_VERSION ? null
               : !body.version || body.version < BOARD_VERSION
                 ? "This board server is older than the board page, so runs may not be timed. Restart it: run pnpm board again (it replaces the old one)."

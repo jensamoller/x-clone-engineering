@@ -24,7 +24,7 @@
  *          Developer  New, Ready for Dev (out of it, never into it), In Progress, In Review
  *          QA         In Review, In QA, In Acceptance, and push back to In Progress
  *          PO         New <-> Ready for Dev (approve for development), In Acceptance <-> Done
- *                     (accept), and push back to In Progress
+ *                     (accept), and push back to Ready for Dev (the factory takes it again) or In Progress
  *        A push back needs a comment (the reason), saved with the move. `from` is the column the
  *        caller expects the item to be in: if someone moved it since, the move is refused (409).
  *        Without a role (older tools) any move is allowed except to Ready for Dev and to Done, which
@@ -50,11 +50,24 @@
  *   Timing lives in docs/tracker/timing.json and docs/tracker/runs/, next to the board data, never
  *   inside it, so a sync can't drop it. Both are this machine's measurements: gitignored.
  *
+ * The factory (repos with factory.mjs, i.e. the large codebase): the board starts it by itself. When a
+ * story is in Ready for Dev (a PO approved it), its "Depends on" stories are Done, and no factory is
+ * running in this checkout, the board claims it (Ready for Dev → In Progress, as Developer "factory")
+ * and runs `node factory.mjs <KEY>`, one story at a time. Its output goes to this terminal and to
+ * docs/tracker/factory-logs/<KEY>-<time>.log. It needs .claude/factory-settings.json (the allowlist,
+ * Step 17); without it, or with BOARD_FACTORY=off, nothing starts. Stopping the board doesn't stop a
+ * factory that's running: a restarted board sees it (docs/tracker/factory.json) and waits for it.
+ *   POST /api/watchers                       { epic? } → a `factory.mjs --watch` in another checkout (a
+ *        worktree) builds that epic's stories (or every epic's, without one); the board leaves them to it
+ *        while it keeps reporting in (every few seconds).
+ *   GET  /api/timing also returns `factory`: { auto, off, running: {key, pid, started, log}, watchers }.
+ *
  * Every write re-reads docs/tracker/board-data.js, applies one change and atomically replaces the
  * file, one write at a time — so humans on the board and AI tools never overwrite each other.
  * Plain Node, no dependencies.
  */
 import http from "node:http"
+import { spawn } from "node:child_process"
 import fs from "node:fs"
 import fsp from "node:fs/promises"
 import path from "node:path"
@@ -62,7 +75,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.ready"
+const BOARD_VERSION = "2026-12-08.auto"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -98,6 +111,8 @@ function moveRule(role, from, to) {
   const cols = ROLE_COLUMNS[role] || []
   if (to === READY && role !== "PO") return "no"
   if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok"
+  // The PO sends a story back from acceptance to Ready for Dev, with a reason: the factory takes it again.
+  if (role === "PO" && from === "In Acceptance" && to === READY) return "push-back"
   if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok"
   if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from) && STATUSES.indexOf(from) > STATUSES.indexOf(PUSH_BACK_TO)) return "push-back"
   return "no"
@@ -581,7 +596,13 @@ async function handle(req, res, port) {
   }
   if (req.method === "GET" && route === "/api/board") return send(res, 200, await readBoard())
   if (req.method === "GET" && route === "/api/timing") {
-    return send(res, 200, { now: isoNow(), version: BOARD_VERSION, timing: await reconcile() })
+    return send(res, 200, { now: isoNow(), version: BOARD_VERSION, timing: await reconcile(), factory: factoryState() })
+  }
+  if (req.method === "POST" && route === "/api/watchers") {
+    const body = await readJson(req)
+    const epic = text(body.epic, "epic", 40)
+    watchers.set(epic || "*", Date.now())
+    return send(res, 200, { ok: true })
   }
   if (req.method === "GET" && route === "/api/runs") return send(res, 200, await savedRuns())
   if (req.method === "POST" && route === "/api/run") {
@@ -749,7 +770,7 @@ async function handle(req, res, port) {
           const rule = current === status ? "ok" : moveRule(role, current, status)
           if (rule === "no") throw new HttpError(403, `A ${role} can't move ${key} from ${current} to ${status}`)
           if (rule === "push-back" && !reason) {
-            throw new HttpError(400, `Pushing ${key} back to ${PUSH_BACK_TO} needs a comment saying why`)
+            throw new HttpError(400, `Pushing ${key} back to ${status} needs a comment saying why`)
           }
         } else if (status === "Done" && current !== "Done") {
           throw new HttpError(403, `Only a PO moves a ticket to Done (send "role": "PO")`)
@@ -842,6 +863,122 @@ async function handle(req, res, port) {
   throw new HttpError(404, "Not found")
 }
 
+// ---------------------------------------------------------------- the factory, started by the board
+const FACTORY = path.join(ROOT, "factory.mjs")
+const FACTORY_SETTINGS = path.join(ROOT, ".claude", "factory-settings.json")
+const FACTORY_LOCK = path.join(ROOT, "docs", "tracker", "factory.json")
+const FACTORY_LOGS = path.join(ROOT, "docs", "tracker", "factory-logs")
+const WATCHER_TTL = 20000
+const watchers = new Map() // epic key, or "*" for every epic → when it last reported in
+const keyNum = (k) => Number(String(k).split("-").pop()) || 0
+function alive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return err.code === "EPERM"
+  }
+}
+function runningFactory() {
+  try {
+    const lock = JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8"))
+    if (lock && lock.pid && alive(lock.pid)) return lock
+  } catch {}
+  return null
+}
+// null when this repo has no factory (engineering, product): the board then shows nothing about it.
+function factoryState() {
+  if (!fs.existsSync(FACTORY)) return null
+  const off = process.env.BOARD_FACTORY === "off" ? "turned off (BOARD_FACTORY=off)"
+    : !fs.existsSync(FACTORY_SETTINGS) ? "no .claude/factory-settings.json yet (Step 17 creates it)" : null
+  const live = [...watchers].filter(([, at]) => Date.now() - at < WATCHER_TTL).map(([epic]) => epic)
+  return { auto: !off, off, running: runningFactory(), watchers: live }
+}
+
+// Print a running factory's log in this terminal, line by line, as it grows.
+let tailing = null
+function tail(file, key) {
+  if (tailing) fs.unwatchFile(tailing.file)
+  let pos = 0
+  try {
+    pos = fs.statSync(file).size
+  } catch {}
+  let rest = ""
+  tailing = { file }
+  fs.watchFile(file, { interval: 700 }, (cur) => {
+    if (cur.size <= pos) return
+    const fd = fs.openSync(file, "r")
+    const buf = Buffer.alloc(cur.size - pos)
+    fs.readSync(fd, buf, 0, buf.length, pos)
+    fs.closeSync(fd)
+    pos = cur.size
+    const lines = (rest + buf.toString("utf8")).split("\n")
+    rest = lines.pop()
+    for (const line of lines) if (line.trim()) console.log(`  [${key}] ${line}`)
+  })
+}
+
+let dispatching = false
+async function dispatch(port) {
+  if (dispatching) return
+  dispatching = true
+  try {
+    const state = factoryState()
+    if (!state || !state.auto || state.running || state.watchers.includes("*")) return
+    const board = await readBoard()
+    const byKey = new Map(board.items.map((i) => [i.key, i]))
+    const next = board.items
+      .filter((i) => i.type !== "Epic" && statusOf(i.status) === READY && !state.watchers.includes(i.parent))
+      .sort((a, b) => keyNum(a.key) - keyNum(b.key))
+      .find((s) => (s.dependsOn || []).every((d) => statusOf(byKey.get(d)?.status) === "Done"))
+    if (!next) return
+    // Claim it through the API, like any other move: the same rules, history and timing.
+    const res = await fetch(`http://127.0.0.1:${port}/api/items/${next.key}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "In Progress", role: "Developer", from: READY, author: "factory" }),
+    })
+    if (!res.ok) return
+    await fsp.mkdir(FACTORY_LOGS, { recursive: true })
+    const stamp = isoNow().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")
+    const log = path.join(FACTORY_LOGS, `${next.key}-${stamp}.log`)
+    const fd = fs.openSync(log, "a")
+    // Detached: restarting the board (a newer version, Ctrl+C) never kills a build half-way.
+    const child = spawn(process.execPath, [FACTORY, next.key], { cwd: ROOT, detached: true, stdio: ["ignore", fd, fd], env: process.env })
+    fs.closeSync(fd)
+    child.unref()
+    const lock = { pid: child.pid, key: next.key, started: isoNow(), log: path.relative(ROOT, log) }
+    fs.writeFileSync(FACTORY_LOCK, JSON.stringify(lock) + "\n")
+    child.on("exit", (code) => {
+      console.log(`Factory: ${next.key} finished (exit ${code}).`)
+      try {
+        if (JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8")).pid === child.pid) fs.rmSync(FACTORY_LOCK, { force: true })
+      } catch {}
+    })
+    console.log(`Factory: ${next.key} was in ${READY}, so it's being built now (pid ${child.pid}, log ${lock.log}).`)
+    tail(log, next.key)
+  } catch (err) {
+    console.error(`Factory: couldn't start (${err.message}).`)
+  } finally {
+    dispatching = false
+  }
+}
+
+function startFactoryLoop(port) {
+  const state = factoryState()
+  if (!state) return
+  if (state.running) {
+    console.log(`Factory: ${state.running.key} is still being built (pid ${state.running.pid}); following its log.`)
+    tail(path.join(ROOT, state.running.log), state.running.key)
+  } else if (state.off) {
+    console.log(`Factory: won't start stories yet: ${state.off}.`)
+  } else {
+    console.log(`Factory: on. A story moved to ${READY} is built automatically, one at a time.`)
+  }
+  setInterval(() => dispatch(port), 3000).unref()
+  dispatch(port)
+}
+
 // ---------------------------------------------------------------- start
 // The board server already on this port, if it serves this repo: { version, pid }. Another copy of
 // the repo (a second clone or worktree) may hold the port: that board isn't ours, so start our own
@@ -905,6 +1042,7 @@ for (let port = FIRST_PORT; port < FIRST_PORT + 10; port++) {
     process.on("SIGINT", cleanup)
     process.on("SIGTERM", cleanup)
     console.log(`Board server ${BOARD_VERSION}: http://localhost:${port}  (${ROOT})`)
+    startFactoryLoop(port)
     break
   } catch (err) {
     if (err.code !== "EADDRINUSE") throw err
