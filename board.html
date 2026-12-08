@@ -763,6 +763,7 @@
       .runbar .factory-pill[data-state="busy"] { border-color: var(--primary-border); color: var(--primary); }
       .runbar .factory-pill[data-state="busy"]::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-right: 6px; animation: board-pulse 1.2s ease-in-out infinite; }
       .runbar .factory-pill[data-state="on"] { color: var(--success); }
+      .runbar .factory-pill[data-state="quiet"] { border-color: #d7a12a; color: #a77a12; }
       .runbar .factory-pill[data-state="off"] { color: var(--text-muted); }
       @keyframes board-pulse { 50% { opacity: 0.3; } }
       @media (prefers-reduced-motion: reduce) { .runbar .factory-pill::before { animation: none !important; } }
@@ -848,6 +849,15 @@
       .metrics table.runs td, .metrics table.runs th { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
 
       /* ---------------------------------------------------------------- the assembly line */
+      .card .stopped { margin: 6px 0; padding: 5px 8px; border-radius: 6px; background: rgba(180, 72, 58, 0.1); color: #b4483a; font-size: 0.8rem; font-weight: 600; }
+      .ls.stopped .lm { border-color: #b4483a; box-shadow: 0 0 0 3px rgba(180, 72, 58, 0.2); }
+      .ls.stopped .lamp { background: #b4483a; box-shadow: 0 0 7px #b4483a; }
+      .lm .scr .stp { color: #ef8f80; } .lm .scr .qt { color: #f0c36a; }
+      .ls.quiet .lm { border-color: #d7a12a; box-shadow: 0 0 0 3px rgba(215, 161, 42, 0.25); }
+      .ls.quiet .larm { animation-play-state: paused; }
+      .lalert { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(180, 72, 58, 0.08); border: 1px solid rgba(180, 72, 58, 0.35); color: var(--text); font-size: 0.84rem; line-height: 1.5; }
+      .lalert b { color: #b4483a; } .lalert .lp { font-family: ui-monospace, Menlo, monospace; font-size: 0.76rem; color: var(--text-secondary); }
+      .lalert.quiet { background: rgba(215, 161, 42, 0.1); border-color: rgba(215, 161, 42, 0.45); } .lalert.quiet b { color: #a77a12; }
       .lwrap { overflow-x: auto; margin: 6px 0 2px; }
       .line { min-width: 980px; --lw: #d6cbbd; --lwb: #9c8b77; }
       .lgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 6px; }
@@ -906,7 +916,7 @@
       .ldh b { color: var(--text); font-size: 0.86rem; white-space: nowrap; }
       .ldh .tog { color: var(--text-muted); width: 10px; }
       .ldh .chip { border-radius: 10px; padding: 1px 8px; font-weight: 600; font-size: 0.72rem; white-space: nowrap; background: var(--border); }
-      .ldh .chip.live { background: var(--primary-bg); color: var(--primary); } .ldh .chip.past { background: rgba(92, 138, 94, 0.12); color: var(--success); }
+      .ldh .chip.live { background: var(--primary-bg); color: var(--primary); } .ldh .chip.past { background: rgba(92, 138, 94, 0.12); color: var(--success); } .ldh .chip.stop { background: rgba(180, 72, 58, 0.12); color: #b4483a; }
       .ldh .peek { display: none; font-family: ui-monospace, Menlo, monospace; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
       .ldh .meta { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ldr.closed .ldb { display: none; } .ldr.closed .ldh { border-bottom: none; }
@@ -1038,6 +1048,13 @@
         card.appendChild(top);
 
         card.appendChild(el("div", "card-title", item.title || "(no title)"));
+
+        // A factory run that stopped: never a card that just sits there looking busy.
+        if (item.factory && item.factory.state === "stopped") {
+          const stop = el("div", "stopped", "⛔ Factory stopped: " + (item.factory.reason || "see its comment"));
+          stop.title = (item.factory.log ? "Log: " + item.factory.log + ". " : "") + "Fix it, then drag the story to Ready for Dev to run it again.";
+          card.appendChild(stop);
+        }
 
         // dependsOn: stories that must be Done first (/implement won't start this one before them).
         const deps = Array.isArray(item.dependsOn) ? item.dependsOn.filter((k) => typeof k === "string") : [];
@@ -1640,7 +1657,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.line";
+      const BOARD_VERSION = "2026-12-08.stop";
       let serverStale = null; // why the timing can't be trusted, or null
       let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
@@ -1966,13 +1983,14 @@
           if (factory) {
             const r = factory.running;
             const mins = r ? Math.max(0, Math.round((Date.now() - toMs(r.started)) / 60000)) : 0;
-            let t = r ? "Factory building " + r.key + " · " + mins + " min"
+            const quiet = r && r.quietMs > 5 * 60000 ? " · quiet " + Math.round(r.quietMs / 60000) + " min" : "";
+            let t = r ? "Factory building " + r.key + " · " + mins + " min" + quiet
               : factory.off ? "Factory off: " + factory.off
               : "Factory on: drag a story to Ready for Dev";
             const elsewhere = (factory.watchers || []).filter((e) => e !== "*");
             if (elsewhere.length) t += " · " + elsewhere.join(", ") + " built in another checkout";
             fac.textContent = t;
-            fac.dataset.state = r ? "busy" : factory.off ? "off" : "on";
+            fac.dataset.state = r ? (quiet ? "quiet" : "busy") : factory.off ? "off" : "on";
           }
         }
         if (!pill || !info) return;
@@ -2198,8 +2216,17 @@
         const st = stateOf(r.run.id);
         const all = stationsOf(r);
         const nowStation = all.find((s) => s.state === "now") || null;
-        const selId = st.sel || (nowStation ? nowStation.id : r.finished ? "accept" : "brief");
+        const stopped = r.focus && r.focus.factory && r.focus.factory.state === "stopped" ? r.focus.factory : null;
+        const selId = st.sel || (stopped ? "progress" : nowStation ? nowStation.id : r.finished ? "accept" : "brief");
         const live = nowStation ? logs.get(r.run.id + ":" + nowStation.id) : null;
+        // How long the running step has said nothing: its last event, or the factory's log.
+        let quietMs = 0;
+        if (nowStation && !nowStation.human && nowStation.id !== "ready") {
+          const lastAt = live && live.last ? live.last.at : NaN;
+          const fr = factory && factory.running && r.focus && factory.running.key === r.focus.key ? factory.running.quietMs : NaN;
+          quietMs = ok(fr) ? fr : ok(lastAt) ? nowMs - lastAt : 0;
+        }
+        const QUIET = 5 * MIN;
         const line = el("div", "line");
         line.style.setProperty("--sync1", -(nowMs % 1000) + "ms");
         line.style.setProperty("--sync2", -(nowMs % 1200) + "ms");
@@ -2221,11 +2248,16 @@
         const mrow = el("div", "lgrid lmrow");
         const labs = el("div", "lgrid llabs");
         all.forEach((s) => {
-          const cls = "ls " + (s.state || "") + (s.human ? " human" : "") + (s.id === "ready" ? " hop" : "") + (s.id === selId ? " sel" : "");
+          const isStop = stopped && s.id === "progress" && s.state !== "done" && s.state !== "now";
+          const isQuiet = s === nowStation && quietMs > QUIET;
+          const cls = "ls " + (s.state || "") + (s.human ? " human" : "") + (s.id === "ready" ? " hop" : "") + (s.id === selId ? " sel" : "") +
+            (isStop ? " stopped" : "") + (isQuiet ? " quiet" : "");
           const m = el("div", cls);
           m.dataset.stage = s.id;
+          const scr = isStop ? '<span class="stp">⛔ stopped<br>' + escapeHtml(stopped.reason || "").slice(0, 60) + "</span>"
+            : isQuiet ? '<span class="qt">⚠ quiet ' + mins(quietMs) + "</span><br>" + screenOf(r, s, live) : screenOf(r, s, live);
           m.innerHTML = '<div class="lm" role="button" tabindex="0" aria-label="' + escapeHtml(s.label) + ': open its log"><span class="lamp"></span><div class="scr">' +
-            screenOf(r, s, live) + '</div><div class="lic">' + (ICON[s.id] || "") + '</div><div class="larm"></div></div>';
+            scr + '</div><div class="lic">' + (ICON[s.id] || "") + '</div><div class="larm"></div></div>';
           if (s.id === "ready" && r.epic) {
             const waiting = (currentData && currentData.items ? currentData.items : []).filter((x) => x.parent === r.epic.key && columnOf(x) === READY);
             waiting.slice(0, 3).forEach((x, k) => {
@@ -2235,7 +2267,9 @@
             });
           }
           mrow.appendChild(m);
-          const [t, over] = labelText(r, s);
+          let [t, over] = labelText(r, s);
+          if (isStop) { t = "stopped " + clock(Date.parse(stopped.at)); over = true; }
+          if (isQuiet) { t += " · quiet " + mins(quietMs); over = true; }
           const l = el("div", cls + " llab");
           l.dataset.stage = s.id;
           l.innerHTML = '<div class="n">' + escapeHtml(s.label) + '</div><div class="t' + (over ? " over" : "") + '">' + escapeHtml(t) +
@@ -2244,7 +2278,9 @@
         });
         floor.appendChild(mrow);
         // The work on the belt: a document stack until the PO's check, then the story's box.
-        const at = r.accepted ? all.length - 1 : nowStation ? all.indexOf(nowStation) : r.finished ? all.length - 1 : 0;
+        const lastDone = all.reduce((k, s, i) => (s.state === "done" ? i : k), 0);
+        const at = r.accepted ? all.length - 1 : stopped ? all.findIndex((s) => s.id === "progress")
+          : nowStation ? all.indexOf(nowStation) : r.finished ? all.length - 1 : lastDone;
         const box = all.findIndex((s) => s.id === "check");
         const kind = at > box || (at === box && all[box].state === "done") ? "box" : "doc";
         const item = el("div", "litem " + kind);
@@ -2272,6 +2308,19 @@
         const wrap = el("div", "lwrap");
         wrap.appendChild(line);
         pipe.appendChild(wrap);
+        if (stopped) {
+          const a = el("div", "lalert");
+          a.innerHTML = "<b>⛔ The factory stopped on " + escapeHtml(r.focus.key) + " at " + clock(Date.parse(stopped.at)) + ".</b> " +
+            escapeHtml(stopped.reason || "") + (stopped.log ? ' <span class="lp">Log: ' + escapeHtml(stopped.log) + "</span>" : "") +
+            "<br>It's back in New with the full message as a comment. Fix what it says, then drag " + escapeHtml(r.focus.key) + " to Ready for Dev to run it again.";
+          pipe.appendChild(a);
+        } else if (quietMs > QUIET && nowStation) {
+          const a = el("div", "lalert quiet");
+          a.innerHTML = "<b>⚠ " + escapeHtml(nowStation.label) + " has been quiet for " + mins(quietMs) + ".</b> " +
+            "A long test or build can do that; if it stays quiet, open its log below" +
+            (nowStation.status ? " or the board's terminal." : " and check your Claude session.");
+          pipe.appendChild(a);
+        }
         pipe.appendChild(drawerFor(r, all.find((s) => s.id === selId) || all[0], nowMs));
       }
 
@@ -2297,7 +2346,9 @@
         const chip = d.querySelector(".chip");
         chip.className = "chip " + (s.state === "now" ? "live" : s.state === "done" ? "past" : "");
         const win = windowOf(r, s, nowMs);
-        chip.textContent = s.state === "now" ? "live" : s.state === "done" ? (win ? "finished " + clock(win[1]) : "done") : s.state === "skipped" ? "not in this run" : "not started";
+        const stopHere = s.id === "progress" && r.focus && r.focus.factory && r.focus.factory.state === "stopped" && s.state !== "now";
+        if (stopHere) chip.className = "chip stop";
+        chip.textContent = stopHere ? "stopped " + clock(Date.parse(r.focus.factory.at)) : s.state === "now" ? "live" : s.state === "done" ? (win ? "finished " + clock(win[1]) : "done") : s.state === "skipped" ? "not in this run" : "not started";
         const [t] = labelText(r, s);
         const lg = logs.get(r.run.id + ":" + s.id);
         const meta = [t];

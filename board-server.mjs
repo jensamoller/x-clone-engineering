@@ -60,7 +60,12 @@
  *   POST /api/watchers                       { epic? } → a `factory.mjs --watch` in another checkout (a
  *        worktree) builds that epic's stories (or every epic's, without one); the board leaves them to it
  *        while it keeps reporting in (every few seconds).
- *   GET  /api/timing also returns `factory`: { auto, off, running: {key, pid, started, log}, watchers }.
+ *   POST /api/items/:key/factory             { code?, subtype?, result?, log? } → how a factory run on that story
+ *        ended (factory.mjs sends it; the board also notices a factory that died without sending it).
+ *        If the story is still In Progress, the run stopped: the board moves it back to New, posts the
+ *        factory's last message as a comment and marks the card "Factory stopped", so a stopped run
+ *        never looks like a slow one. Fix what it says, then drag it to Ready for Dev to run it again.
+ *   GET  /api/timing also returns `factory`: { auto, off, running: {key, pid, started, log, quietMs}, watchers }.
  *
  * Step logs (what the board's assembly line shows when you click a station):
  *   POST /api/sessions                       { id, path } → a Claude Code session's transcript (the run-clock
@@ -83,7 +88,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.line"
+const BOARD_VERSION = "2026-12-08.stop"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -742,6 +747,16 @@ async function handle(req, res, port) {
     return send(res, key ? 200 : 201, saved)
   }
 
+  const fm = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/factory$/)
+  if (fm && req.method === "POST") {
+    const body = await readJson(req)
+    return send(res, 200, await finishFactory(fm[1], {
+      code: Number.isFinite(body.code) ? body.code : null,
+      subtype: text(body.subtype, "subtype", 40),
+      result: text(body.result, "result", 20000),
+      log: text(body.log, "log", 300),
+    }))
+  }
   const m = route.match(/^\/api\/items\/([A-Za-z][A-Za-z0-9]*-\d+)\/(comments|status|attachments|stats)$/)
   if (m && req.method === "POST") {
     const [, key, action] = m
@@ -800,6 +815,7 @@ async function handle(req, res, port) {
           throw new HttpError(403, `Only a PO moves a story to Ready for Dev (send "role": "PO")`)
         }
         item.status = status
+        if (item.factory && status !== "New") delete item.factory // moved on: the stop is dealt with
         touch(item)
         if (reason) {
           item.comments = Array.isArray(item.comments) ? item.comments : []
@@ -1086,9 +1102,59 @@ function alive(pid) {
 function runningFactory() {
   try {
     const lock = JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8"))
-    if (lock && lock.pid && alive(lock.pid)) return lock
+    if (lock && lock.pid && alive(lock.pid)) {
+      try {
+        lock.quietMs = Date.now() - fs.statSync(path.join(ROOT, lock.log)).mtimeMs
+      } catch {}
+      return lock
+    }
+    // It died while nobody watched (a board restart, a crash): finish it now, once.
+    if (lock && lock.key) {
+      fs.rmSync(FACTORY_LOCK, { force: true })
+      finishFactory(lock.key, { code: null, lost: true, log: lock.log, started: lock.started }).catch(() => {})
+    }
   } catch {}
   return null
+}
+
+// How a factory run ended. Anything but a story that moved on (In Review or later, or moved by a
+// person) is a stop: back to New with the reason on the card, never a silent In Progress.
+const reported = new Map() // key → when its run last reported
+async function finishFactory(key, { code = null, subtype = "", result = "", log = "", lost = false, started = "" } = {}) {
+  if (lost && reported.has(key) && (!started || reported.get(key) >= Date.parse(started))) return { stopped: false }
+  reported.set(key, Date.now())
+  const board = await readBoard()
+  const item = board.items.find((i) => i.key === key)
+  if (!item || statusOf(item.status) !== "In Progress") return { stopped: false, status: item ? item.status : null }
+  if (!log) {
+    try {
+      const names = (await fsp.readdir(LOGS_DIR)).filter((f) => f.startsWith(key + "-") && f.endsWith(".log")).sort()
+      if (names.length) log = path.relative(ROOT, path.join(LOGS_DIR, names[names.length - 1]))
+    } catch {}
+  }
+  const why = result ? result.trim()
+    : lost ? "The factory process ended without reporting (the board was restarted, or it crashed)."
+    : `The factory exited${code !== null ? " with code " + code : ""} without moving the story on.`
+  // The reason on the card: the first few meaningful lines, so it names the actual failure.
+  const first = why.split("\n").map((l) => l.replace(/^[#>*\s-]+/, "").replace(/\*\*/g, "").trim()).filter((l) => l.length > 3).slice(0, 3).join(" ") || why
+  const body = `Factory stopped: the run ended with ${key} still In Progress, so it's back in New.\n\n${why.slice(0, 3000)}` +
+    (log ? `\n\nLog: ${log}` : "") + `\n\nFix what it says, then drag ${key} to Ready for Dev to run it again.`
+  await updateBoard((b) => {
+    const it = findItem(b, key)
+    if (statusOf(it.status) !== "In Progress") return
+    it.status = "New"
+    it.factory = { state: "stopped", at: now(), reason: one(first, 240), log, code, subtype: subtype || null }
+    it.comments = Array.isArray(it.comments) ? it.comments : []
+    it.comments.push({ author: "factory", role: "Developer", created: now(), body })
+    touch(it)
+    const epic = it.parent ? b.items.find((i) => i.key === it.parent && i.type === "Epic") : null
+    if (epic) epic.status = epicStatus(b.items.filter((i) => i.parent === epic.key).map((i) => i.status))
+  })
+  await updateTiming((t) => {
+    itemTiming(t, key).history.push({ status: "New", at: isoNow(), by: "factory", role: "Developer", stopped: true })
+  })
+  console.log(`Factory: ${key} stopped and is back in New: ${one(first, 120)}`)
+  return { stopped: true }
 }
 // null when this repo has no factory (engineering, product): the board then shows nothing about it.
 function factoryState() {
@@ -1158,6 +1224,11 @@ async function dispatch(port) {
       try {
         if (JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8")).pid === child.pid) fs.rmSync(FACTORY_LOCK, { force: true })
       } catch {}
+      // factory.mjs reports how it ended; if it died before it could, finish it here.
+      const started = Date.parse(lock.started)
+      setTimeout(() => {
+        if (!(reported.get(next.key) >= started)) finishFactory(next.key, { code, log: lock.log }).catch(() => {})
+      }, 1500)
     })
     console.log(`Factory: ${next.key} was in ${READY}, so it's being built now (pid ${child.pid}, log ${lock.log}).`)
     tail(log, next.key)
