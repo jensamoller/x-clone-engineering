@@ -19,14 +19,16 @@
  *        runs, so a sync and the factory's moves never overwrite each other.
  *   POST /api/items/:key/comments            { author, role?, body, attachments? } → the saved comment
  *   POST /api/items/:key/status              { status, role, from?, author?, comment? } → the updated item
- *        status is one of: New, In Progress, In Review, In QA, In Acceptance, Done
+ *        status is one of: New, Ready for Dev, In Progress, In Review, In QA, In Acceptance, Done
  *        role decides which moves are allowed (the board and the skills use the same rules):
- *          Developer  New, In Progress, In Review
+ *          Developer  New, Ready for Dev (out of it, never into it), In Progress, In Review
  *          QA         In Review, In QA, In Acceptance, and push back to In Progress
- *          PO         In Acceptance, Done, and push back to In Progress
+ *          PO         New <-> Ready for Dev (approve for development), In Acceptance <-> Done
+ *                     (accept), and push back to In Progress
  *        A push back needs a comment (the reason), saved with the move. `from` is the column the
  *        caller expects the item to be in: if someone moved it since, the move is refused (409).
- *        Without a role (older tools) any move is allowed except to Done, which only a PO makes.
+ *        Without a role (older tools) any move is allowed except to Ready for Dev and to Done, which
+ *        only a PO makes.
  *        An epic's status can't be set: it follows its stories.
  *   POST /api/items/:key/attachments?name=…  raw file body → { path } under docs/qa/<KEY>/
  *   PUT  /api/items/:key/design   {note?, screens: [{title, html, images?}]}  → the ticket's design
@@ -60,7 +62,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.runs"
+const BOARD_VERSION = "2026-12-08.ready"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -77,20 +79,27 @@ const RUNS_DIR = path.join(ROOT, "docs", "tracker", "runs")
 // Discovery's outputs, in pipeline order. A file's first appearance marks the end of its stage.
 const WATCHED = ["docs/ideas", "docs/prds", "docs/epics", "docs/stories", "docs/designs"]
 const FIRST_PORT = Number(argValue("--port") ?? process.env.BOARD_PORT ?? 4000)
-const STATUSES = ["New", "In Progress", "In Review", "In QA", "In Acceptance", "Done"]
+const STATUSES = ["New", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"]
 // Who may move a ticket where. board.html has the same table; keep them identical.
+// Ready for Dev is the PO's approval: only a PO moves a story into it, from New, and the factory
+// (a Developer) picks it up from there. Engineering's skills still start from New.
 const ROLE_COLUMNS = {
-  Developer: ["New", "In Progress", "In Review"],
+  Developer: ["New", "Ready for Dev", "In Progress", "In Review"],
   QA: ["In Review", "In QA", "In Acceptance"],
-  PO: ["In Acceptance", "Done"],
+  PO: ["New", "Ready for Dev", "In Acceptance", "Done"],
 }
+// The PO's two decisions: approve for development (New <-> Ready for Dev), accept (In Acceptance <-> Done).
+const PO_PAIRS = [["New", "Ready for Dev"], ["In Acceptance", "Done"]]
+const READY = "Ready for Dev"
 const PUSH_BACK_TO = "In Progress"
 
 // "ok", "push-back" (needs a comment) or "no".
 function moveRule(role, from, to) {
   const cols = ROLE_COLUMNS[role] || []
-  if (cols.includes(from) && cols.includes(to)) return "ok"
-  if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from)) return "push-back"
+  if (to === READY && role !== "PO") return "no"
+  if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok"
+  if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok"
+  if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from) && STATUSES.indexOf(from) > STATUSES.indexOf(PUSH_BACK_TO)) return "push-back"
   return "no"
 }
 
@@ -213,7 +222,8 @@ function slugOf(board, item) {
   return parent && parent !== item ? slugOf(board, { source: parent.source }) : null
 }
 
-// Which run a story's build belongs to, decided once, when it first moves to In Progress: the open
+// Which run a story's build belongs to, decided once, when the PO approves it (Ready for Dev) or it
+// first moves to In Progress: the open
 // run for its feature (slug), else an empty run someone started, else a new run of its own. A run
 // that has been saved is finished: a later story never joins it.
 function assignRun(t, board, key, at) {
@@ -313,7 +323,7 @@ async function reconcile() {
         // Back to New in the file is a reset (a reset branch, a new discovery reusing the key), never a
         // send-back: the ticket's next build belongs to a new run, not the one it was in before.
         if (status === "New" && last) delete rec.run
-        if (status === "In Progress" && item.type !== "Epic") assignRun(timing, board, item.key, at)
+        if ((status === READY || status === "In Progress") && item.type !== "Epic") assignRun(timing, board, item.key, at)
         changed = true
       }
       if (item.design && !rec.design) {
@@ -412,7 +422,7 @@ function findItem(board, key) {
 // → In Acceptance, anything else once work has started → In Progress.
 function epicStatus(statuses) {
   const s = statuses.map((x) => STATUSES.find((k) => k.toLowerCase() === String(x ?? "").trim().toLowerCase()) ?? "New")
-  if (!s.length || s.every((x) => x === "New")) return "New"
+  if (!s.length || s.every((x) => x === "New" || x === READY)) return "New"
   if (s.every((x) => x === "Done")) return "Done"
   if (s.every((x) => x === "In Acceptance" || x === "Done")) return "In Acceptance"
   return "In Progress"
@@ -743,6 +753,8 @@ async function handle(req, res, port) {
           }
         } else if (status === "Done" && current !== "Done") {
           throw new HttpError(403, `Only a PO moves a ticket to Done (send "role": "PO")`)
+        } else if (status === READY && current !== READY) {
+          throw new HttpError(403, `Only a PO moves a story to Ready for Dev (send "role": "PO")`)
         }
         item.status = status
         touch(item)
@@ -775,7 +787,7 @@ async function handle(req, res, port) {
         rec.history.push(entry)
         // The build starts: the story joins its feature's run, or starts one (engineering has no
         // discovery, and a saved run is finished).
-        if (status === "In Progress") assignRun(t, boardNow, key, entry.at)
+        if (status === READY || status === "In Progress") assignRun(t, boardNow, key, entry.at)
       })
       return send(res, 200, updated)
     }

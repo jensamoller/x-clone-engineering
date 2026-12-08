@@ -13,7 +13,7 @@ the board.
 - **Never edit the story, epic or PRD text.** It belongs to the product owner. A wrong or missing
   story is a question for the product owner, not an edit here.
 - The board is `board.html`, served live by `board-server.mjs` (`pnpm board`, port in
-  `.board-server.json`, default 4000). Its six states are **New → In Progress → In Review → In QA
+  `.board-server.json`, default 4000). Its seven states are **New → Ready for Dev → In Progress → In Review → In QA
   → In Acceptance → Done**. Change a ticket only through the server's API
   (`POST /api/items/<KEY>/status`, `/comments`, `/attachments`), never by editing
   `docs/tracker/board-data.js` while the server runs. Skills never move a ticket to **Done**:

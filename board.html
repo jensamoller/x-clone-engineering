@@ -204,11 +204,11 @@
         opacity: 0.55;
       }
 
-      /* Six status columns; on narrow screens the board scrolls sideways
+      /* Seven status columns; on narrow screens the board scrolls sideways
          inside itself, never the whole page. */
       .columns {
         display: grid;
-        grid-template-columns: repeat(6, minmax(190px, 1fr));
+        grid-template-columns: repeat(7, minmax(170px, 1fr));
         gap: 12px;
         overflow-x: auto;
         padding-bottom: 8px;
@@ -770,7 +770,7 @@
       .pipe > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
       .pipe h3 { margin: 0 0 10px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
       .pipe h3 em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 8px; }
-      .steps { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; }
+      .steps { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
       @media (max-width: 1100px) { .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
       .st { border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; font-size: 0.76rem; line-height: 1.35; background: var(--bg-secondary); min-width: 0; }
       .st .grp { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
@@ -1308,21 +1308,26 @@
 
       // The board's columns, left to right. Anything else ("To Do" from
       // /sync-to-board, an empty status) is treated as New.
-      const COLUMNS = ["New", "In Progress", "In Review", "In QA", "In Acceptance", "Done"];
+      const COLUMNS = ["New", "Ready for Dev", "In Progress", "In Review", "In QA", "In Acceptance", "Done"];
 
       // Who may move a ticket where. board-server.mjs has the same table and enforces it.
+      // Ready for Dev is the PO's approval: only a PO moves a story into it, and the factory picks it up.
       const ROLE_COLUMNS = {
-        Developer: ["New", "In Progress", "In Review"],
+        Developer: ["New", "Ready for Dev", "In Progress", "In Review"],
         QA: ["In Review", "In QA", "In Acceptance"],
-        PO: ["In Acceptance", "Done"],
+        PO: ["New", "Ready for Dev", "In Acceptance", "Done"],
       };
+      const PO_PAIRS = [["New", "Ready for Dev"], ["In Acceptance", "Done"]];
+      const READY = "Ready for Dev";
       const PUSH_BACK_TO = "In Progress";
 
       // "ok", "push-back" (asks why), or "no".
       function moveRule(role, from, to) {
         const cols = ROLE_COLUMNS[role] || [];
-        if (cols.includes(from) && cols.includes(to)) return "ok";
-        if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from)) return "push-back";
+        if (to === READY && role !== "PO") return "no";
+        if (role === "PO" && PO_PAIRS.some((pair) => pair.includes(from) && pair.includes(to))) return "ok";
+        if (role !== "PO" && cols.includes(from) && cols.includes(to)) return "ok";
+        if (role !== "Developer" && to === PUSH_BACK_TO && cols.includes(from) && COLUMNS.indexOf(from) > COLUMNS.indexOf(PUSH_BACK_TO)) return "push-back";
         return "no";
       }
 
@@ -1491,7 +1496,7 @@
       // An epic's status follows its stories (the board server applies the same rule).
       function epicStatus(children) {
         const cols = children.map(columnOf);
-        if (!cols.length || cols.every((c) => c === "New")) return "New";
+        if (!cols.length || cols.every((c) => c === "New" || c === READY)) return "New";
         if (cols.every((c) => c === "Done")) return "Done";
         if (cols.every((c) => c === "In Acceptance" || c === "Done")) return "In Acceptance";
         return "In Progress";
@@ -1539,7 +1544,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.runs";
+      const BOARD_VERSION = "2026-12-08.ready";
       let serverStale = null; // why the timing can't be trusted, or null
       // Every run, oldest first. An older timing.json had a single `run`.
       function runsOf() {
@@ -1557,6 +1562,7 @@
         { id: "stories", label: "Stories", group: "Discovery", eta: 4 },
         { id: "design", label: "Design", group: "Design", eta: 6 },
         { id: "check", label: "Your check", group: "PO", eta: 5, human: true },
+        { id: "ready", label: "Ready for Dev", group: "Factory", eta: 1, status: "Ready for Dev" },
         { id: "progress", label: "In Progress", group: "Factory", eta: 14, status: "In Progress" },
         { id: "review", label: "In Review", group: "Factory", eta: 6, status: "In Review" },
         { id: "qa", label: "In QA", group: "Factory", eta: 8, status: "In QA" },
@@ -1565,8 +1571,9 @@
       ];
       const HUMAN_COLOR = "#b07d3a";
       const GROUP_COLOR = { Discovery: "#8a9bb5", Design: "#9c8fd0", PO: "#5c8a5e", Factory: "#cc785c" };
-      const STATUS_COLOR = { "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
-      const ORDER = { New: 0, "In Progress": 1, "In Review": 2, "In QA": 3, "In Acceptance": 4, Done: 5 };
+      const STATUS_COLOR = { "Ready for Dev": "#6b8fb3", "In Progress": "#cc785c", "In Review": "#b07d3a", "In QA": "#7c6bbf", "In Acceptance": "#5c8a5e", Done: "#5c8a5e" };
+      const ORDER = { New: 0, "Ready for Dev": 1, "In Progress": 2, "In Review": 3, "In QA": 4, "In Acceptance": 5, Done: 6 };
+      const ACCEPT = ORDER["In Acceptance"];
       const toMs = (iso) => (iso ? Date.parse(iso) : NaN);
       const ok = (n) => Number.isFinite(n);
       const pad2 = (n) => String(n).padStart(2, "0");
@@ -1617,7 +1624,7 @@
       function sentBacks(key, from) {
         let n = 0, prev = null;
         historyOf(key).forEach((e) => {
-          if (toMs(e.at) >= from && e.status === "In Progress" && prev && ORDER[prev] > 1) n++;
+          if (toMs(e.at) >= from && e.status === "In Progress" && prev && ORDER[prev] > ORDER["In Progress"]) n++;
           prev = e.status;
         });
         return n;
@@ -1626,9 +1633,9 @@
       function reachedAt(key) {
         const h = historyOf(key);
         const last = h[h.length - 1];
-        if (!last || ORDER[last.status] < 4) return NaN;
+        if (!last || ORDER[last.status] < ACCEPT) return NaN;
         for (let i = h.length - 1; i >= 0; i--) {
-          if (ORDER[h[i].status] < 4) return toMs(h[i + 1].at);
+          if (ORDER[h[i].status] < ACCEPT) return toMs(h[i + 1].at);
         }
         return toMs(h[0].at);
       }
@@ -1691,7 +1698,7 @@
           // No discovery in this run (engineering): follow the first story the run started building.
           const started = items
             .filter((i) => i.type !== "Epic" && mineOrFree(i))
-            .map((i) => [i, firstEntry(i.key, "In Progress", start)])
+            .map((i) => [i, Math.min(...[firstEntry(i.key, READY, start), firstEntry(i.key, "In Progress", start)].filter(ok))])
             .filter(([, t]) => ok(t))
             .sort((a, b) => a[1] - b[1]);
           if (started.length) {
@@ -1708,7 +1715,7 @@
         }
         const begun = stories
           .filter((s) => !stamped.length || stamped.includes(s))
-          .map((s) => [s, firstEntry(s.key, "In Progress", start)])
+          .map((s) => [s, Math.min(...[firstEntry(s.key, READY, start), firstEntry(s.key, "In Progress", start)].filter(ok))])
           .filter(([, t]) => ok(t))
           .sort((a, b) => a[1] - b[1]);
         const focus = begun.length ? begun[0][0] : stories[0] || null;
@@ -1723,18 +1730,21 @@
           const after = cands.filter((t) => ok(t) && t >= start);
           if (after.length) m.design = Math.min(...after);
           m.progress = firstEntry(focus.key, "In Progress", start);
+          // The PO's approval (Ready for Dev) ends the check; without it, the build starting does.
+          const queued = firstEntry(focus.key, READY, start);
+          m.build = ok(queued) && (!ok(m.progress) || queued <= m.progress) ? queued : m.progress;
         }
         const cur = focus ? columnOf(focus) : "New";
-        const inStatus = focus && ok(m.progress) ? timeInStatuses(focus.key, m.progress, nowMs) : {};
+        const inStatus = focus && ok(m.build) ? timeInStatuses(focus.key, m.build, nowMs) : {};
         // No idea file in this run (a later story of a feature, or engineering): discovery wasn't part of it.
-        const noDiscovery = !ok(m.idea) && (ok(m.progress) || ok(m.design) || designBefore);
-        const ends = { idea: m.idea, prd: m.prd, epics: m.epics, stories: m.stories, design: m.design, check: m.progress };
+        const noDiscovery = !ok(m.idea) && (ok(m.build) || ok(m.design) || designBefore);
+        const ends = { idea: m.idea, prd: m.prd, epics: m.epics, stories: m.stories, design: m.design, check: m.build };
         let prev = start;
         const stages = STAGES.map((st) => {
           const out = { ...st, eta: etaOf(st.id), state: "pending", took: null };
           if (st.status) {
             const o = ORDER[st.status], co = ORDER[cur] ?? 0;
-            if (ok(m.progress) && co >= o) {
+            if (ok(m.build) && co >= o) {
               out.state = co > o ? "done" : "now";
               out.took = inStatus[st.status] || 0;
             }
@@ -1742,7 +1752,7 @@
           }
           const end = ends[st.id];
           const skipped = (["idea", "prd", "epics", "stories"].includes(st.id) && noDiscovery) ||
-            (st.id === "design" && !ok(end) && (ok(m.progress) || designBefore));
+            (st.id === "design" && !ok(end) && (ok(m.build) || designBefore));
           if (skipped) out.state = "skipped";
           else if (ok(end)) {
             out.state = "done";
@@ -1759,7 +1769,7 @@
           firstOpen.took = Math.max(0, nowMs - prev);
         }
         const reached = focus ? reachedAt(focus.key) : NaN;
-        const finished = ok(reached) && ok(m.progress);
+        const finished = ok(reached) && ok(m.build);
         const active = stages.filter((s) => s.state !== "skipped" && !s.final);
         const remaining = finished ? 0 : active.reduce((n, s) =>
           n + (s.state === "done" ? 0 : s.state === "now" ? Math.max(0, s.eta - s.took) : s.eta), 0);
@@ -1776,7 +1786,7 @@
         return {
           run, start, slug, focus, epic: epics[0] || null, stories, stages, finished, reached, accepted,
           remaining, over, elapsed, etaTotal, nowStage, storyRows, waiting,
-          factory: finished ? reached - m.progress : null,
+          factory: finished ? reached - m.build : null,
           costUsd: Math.round(storyRows.reduce((n, r) => n + r.costUsd, 0) * 100) / 100,
           turns: storyRows.reduce((n, r) => n + r.turns, 0),
           sentBack: storyRows.reduce((n, r) => n + r.sentBack, 0),
@@ -1997,13 +2007,13 @@
 
       // ---------------------------------------------------------------- a story card's line, and its timeline
       const FACTORY_ETA = () => etaOf("progress") + etaOf("review") + etaOf("qa");
-      const ETA_FOR_STATUS = { "In Progress": "progress", "In Review": "review", "In QA": "qa" };
-      const NEXT_STATUS = { "In Progress": "In Review", "In Review": "In QA", "In QA": "In Acceptance" };
+      const ETA_FOR_STATUS = { "Ready for Dev": "ready", "In Progress": "progress", "In Review": "review", "In QA": "qa" };
+      const NEXT_STATUS = { "Ready for Dev": "In Progress", "In Progress": "In Review", "In Review": "In QA", "In QA": "In Acceptance" };
 
       function fillCardTiming(box, nowMs) {
         const key = box.dataset.timingKey;
         const h = historyOf(key);
-        const first = h.find((e) => e.status === "In Progress");
+        const first = h.find((e) => e.status === READY || e.status === "In Progress");
         box.replaceChildren();
         if (!first) return;
         const from = toMs(first.at);
@@ -2023,7 +2033,7 @@
         box.appendChild(line1);
         const seg = el("div", "seg");
         const per = timeInStatuses(key, from, ok(reached) ? reached : nowMs);
-        ["In Progress", "In Review", "In QA"].forEach((s) => {
+        [READY, "In Progress", "In Review", "In QA"].forEach((s) => {
           if (!per[s]) return;
           const i = el("i");
           i.style.width = (per[s] / Math.max(total, etaAll)) * 100 + "%";

@@ -109,7 +109,7 @@ Run from `src/frontend/`:
 
 ## The board
 
-Six states: **New → In Progress → In Review → In QA → In Acceptance →
+Seven states: **New → Ready for Dev → In Progress → In Review → In QA → In Acceptance →
 Done**. Skills move stories through the board server's API, as Developer or QA. People drag cards
 between columns after picking a role at the top of the board: a Developer moves New, In Progress
 and In Review; QA moves In Review, In QA and In Acceptance; a PO moves In Acceptance and Done.
