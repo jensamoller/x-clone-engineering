@@ -26,7 +26,9 @@
  *          QA         In Review, In QA, In Acceptance, and push back to In Progress
  *          PO         Ready for Approval <-> Ready for Dev (approve for development), In Acceptance <->
  *                     Done (accept), push back to Ready for Dev (the factory takes it again) or In
- *                     Progress, and send a design back (Ready for Approval -> New)
+ *                     Progress, and send a story back (Ready for Approval -> New, with what to change and
+ *                     "scope": "story" or "epic"; where the repo has factory.mjs, the board runs /rework
+ *                     on it by itself, and the story returns to Ready for Approval marked with what changed)
  *        A push back needs a comment (the reason), saved with the move. `from` is the column the
  *        caller expects the item to be in: if someone moved it since, the move is refused (409).
  *        Without a role (older tools) any move is allowed except to Ready for Dev and to Done, which
@@ -90,7 +92,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.runs2"
+const BOARD_VERSION = "2026-12-08.rework"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -741,6 +743,7 @@ async function handle(req, res, port) {
       if (started) rec.designStart = new Date(started).toISOString()
       if (approvable) rec.history.push({ status: APPROVAL, at, by: "design", role: "Designer" })
     })
+    if (approvable) await markReworked(d[1])
     return send(res, 200, saved)
   }
 
@@ -846,12 +849,14 @@ async function handle(req, res, port) {
       if (body.from !== undefined && !expected) throw new HttpError(400, `from must be one of: ${STATUSES.join(", ")}`)
       const author = text(body.author, "author", 80)
       const reason = text(body.comment, "comment", 10000)
+      let movedFrom = null
       const updated = await updateBoard((board) => {
         const item = findItem(board, key)
         if (item.type === "Epic") {
           throw new HttpError(400, `${key} is an epic: its status follows its stories, so move a story instead`)
         }
         const current = statusOf(item.status) ?? "New"
+        movedFrom = current
         if (expected && expected !== current) {
           throw new HttpError(409, `${key} is in ${current} now, not ${expected}: someone moved it, so leave it to them`)
         }
@@ -870,6 +875,7 @@ async function handle(req, res, port) {
         }
         item.status = status
         if (item.factory && status !== "New") delete item.factory // moved on: the stop is dealt with
+        if (status === READY) delete item.reworked // approved: what changed has been seen
         touch(item)
         if (reason) {
           item.comments = Array.isArray(item.comments) ? item.comments : []
@@ -902,6 +908,12 @@ async function handle(req, res, port) {
         // discovery, and a saved run is finished).
         void boardNow // a story's delivery line comes from its own history: no run to join
       })
+      // The PO sent a story back with what to change (its criteria, its screens, or both), for this story
+      // or the whole epic: the AI reworks it by itself and brings it back for review.
+      if (role === "PO" && movedFrom === APPROVAL && status === "New") {
+        startRework(key, body.scope === "epic" ? "epic" : "story", reason, author).catch((err) => console.error(`Rework: ${err.message}`))
+      }
+      if (movedFrom === "New" && status === APPROVAL) await markReworked(key)
       return send(res, 200, updated)
     }
 
@@ -1222,6 +1234,120 @@ async function startDiscovery(name, slug) {
   return run
 }
 
+// A story sent back from Ready for Approval with what to change: /rework, unattended, on the discovery
+// allowlist. It reads the PO's comment, changes the story's criteria, its screens or both, and brings it
+// back to Ready for Approval. Scope "epic": every story of the epic still waiting for approval goes back
+// with it, and they're reworked together, so the screens stay one design.
+const reworks = new Map() // target key (story or epic) → { child, keys }
+const reworkingKeys = () => [...reworks.values()].flatMap((r) => r.keys)
+async function startRework(key, scope, comment, author) {
+  if (!fs.existsSync(FACTORY)) return
+  const board = await readBoard()
+  const story = board.items.find((i) => i.key === key)
+  if (!story) return
+  const epic = scope === "epic" && story.parent ? board.items.find((i) => i.key === story.parent && i.type === "Epic") : null
+  let keys = [key]
+  if (epic) {
+    const others = board.items.filter((i) => i.parent === epic.key && i.key !== key && statusOf(i.status) === APPROVAL)
+    keys = [key, ...others.map((i) => i.key)]
+    await updateBoard((b) => {
+      for (const k of others.map((i) => i.key)) {
+        const it = findItem(b, k)
+        it.status = "New"
+        it.comments = Array.isArray(it.comments) ? it.comments : []
+        it.comments.push({ author: author || "PO", role: "PO", created: now(), body: `Sent back with the whole epic (${epic.key}), from ${key}: ${comment}` })
+        touch(it)
+      }
+      const ep = findItem(b, epic.key)
+      ep.comments = Array.isArray(ep.comments) ? ep.comments : []
+      ep.comments.push({ author: author || "PO", role: "PO", created: now(), body: `The whole epic sent back for rework: ${comment}` })
+      touch(ep)
+    })
+  }
+  const target = epic ? epic.key : key
+  if (reworks.has(target)) return
+  // What each story looked like when it went back, so its return can say what changed.
+  const at = isoNow()
+  const snap = (k) => {
+    const it = board.items.find((i) => i.key === k) || {}
+    const screens = (it.design && Array.isArray(it.design.screens) ? it.design.screens : []).map((sc) => sc.html)
+    return { ac: Array.isArray(it.acceptanceCriteria) ? it.acceptanceCriteria : [], description: it.description || "", title: it.title || "", screens }
+  }
+  await updateTiming((t) => {
+    for (const k of keys) {
+      const rec = itemTiming(t, k)
+      if (k !== key) rec.history.push({ status: "New", at, by: author || "PO", role: "PO" })
+      rec.rework = { at, scope, target, comment, before: snap(k) }
+    }
+  })
+  await fsp.mkdir(LOGS_DIR, { recursive: true })
+  const log = path.join(LOGS_DIR, `rework-${target}-${at.slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}.log`)
+  const fd = fs.openSync(log, "a")
+  const child = spawn(process.execPath, [FACTORY, `/rework ${target}`], {
+    cwd: ROOT, detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, BOARD_RUN: "rework" },
+  })
+  fs.closeSync(fd)
+  child.unref()
+  reworks.set(target, { child, keys })
+  await updateTiming((t) => { for (const k of keys) itemTiming(t, k).rework.log = path.relative(ROOT, log) })
+  console.log(`Rework: ${keys.join(", ")} sent back (${scope}), being reworked now (pid ${child.pid}, log ${path.relative(ROOT, log)}).`)
+  tail(log, target)
+  child.on("exit", async (code) => {
+    reworks.delete(target)
+    console.log(`Rework: ${target} finished (exit ${code}).`)
+    // A story still in New: the rework didn't bring it back. Say so on the card, never leave it looking busy.
+    const b = await readBoard().catch(() => null)
+    const left = b ? keys.filter((k) => (statusOf((b.items.find((i) => i.key === k) || {}).status) ?? "New") === "New") : []
+    if (left.length) {
+      await updateBoard((bb) => {
+        for (const k of left) {
+          const it = findItem(bb, k)
+          it.comments = Array.isArray(it.comments) ? it.comments : []
+          it.comments.push({ author: "rework", role: "Designer", created: now(), body: `The rework ended without bringing ${k} back to Ready for Approval (exit ${code}). Log: ${path.relative(ROOT, log)}. Run /rework ${target} in Claude, or send it back again.` })
+          touch(it)
+        }
+      }).catch(() => {})
+      await updateTiming((t) => { for (const k of left) { const r = itemTiming(t, k).rework; if (r) r.failed = isoNow() } }).catch(() => {})
+    }
+  })
+}
+
+// A reworked story is back in Ready for Approval: write on its card what changed, from what it was.
+async function markReworked(key) {
+  const t = await readTiming()
+  const rw = (t.items[key] || {}).rework
+  if (!rw || rw.back) return
+  const board = await readBoard()
+  const it = board.items.find((i) => i.key === key)
+  if (!it) return
+  const before = rw.before || {}
+  const parts = []
+  const was = before.ac || [], now_ = Array.isArray(it.acceptanceCriteria) ? it.acceptanceCriteria : []
+  for (let i = 0; i < Math.max(was.length, now_.length); i++) {
+    if (i >= was.length) parts.push(`AC${i + 1} added`)
+    else if (i >= now_.length) parts.push(`AC${i + 1} removed`)
+    else if (String(was[i]).trim() !== String(now_[i]).trim()) parts.push(`AC${i + 1} rewritten`)
+  }
+  if ((before.title || "") !== (it.title || "")) parts.push("title changed")
+  if ((before.description || "").trim() !== (it.description || "").trim()) parts.push("description changed")
+  const screens = it.design && Array.isArray(it.design.screens) ? it.design.screens.map((sc) => sc.html) : []
+  const since = Date.parse(rw.at)
+  let redrawn = 0, added = 0
+  for (const h of screens) {
+    if (!(before.screens || []).includes(h)) { added++; continue }
+    try { if (fs.statSync(path.join(ROOT, h)).mtimeMs > since) redrawn++ } catch {}
+  }
+  if (redrawn) parts.push(`${redrawn} screen${redrawn > 1 ? "s" : ""} redrawn`)
+  if (added) parts.push(`${added} screen${added > 1 ? "s" : ""} added`)
+  const summary = parts.length ? parts.join(" · ") : "nothing changed: read the rework's comment"
+  await updateBoard((b) => {
+    const x = findItem(b, key)
+    x.reworked = { at: now(), summary }
+    touch(x)
+  })
+  await updateTiming((tt) => { const r = itemTiming(tt, key).rework; if (r) r.back = isoNow() })
+}
+
 // ---------------------------------------------------------------- the factory, started by the board
 const FACTORY = path.join(ROOT, "factory.mjs")
 const FACTORY_SETTINGS = path.join(ROOT, ".claude", "factory-settings.json")
@@ -1301,8 +1427,17 @@ function factoryState() {
   const off = process.env.BOARD_FACTORY === "off" ? "turned off (BOARD_FACTORY=off)"
     : !fs.existsSync(FACTORY_SETTINGS) ? "no .claude/factory-settings.json yet (Step 17 creates it)" : null
   const live = [...watchers].filter(([, at]) => Date.now() - at < WATCHER_TTL).map(([epic]) => epic)
-  return { auto: !off, off, running: runningFactory(), watchers: live }
+  return { auto: !off, off, running: runningFactory(), watchers: live, reworking: reworkingKeys(), discovering: discoveringSlugs }
 }
+
+// The features whose discovery the board is running right now (their New stories are being written and designed).
+let discoveringSlugs = []
+setInterval(async () => {
+  try {
+    const t = await readTiming()
+    discoveringSlugs = t.runs.filter((r) => r.pid && !r.exit && alive(r.pid)).map((r) => r.slug).filter(Boolean)
+  } catch {}
+}, 3000).unref()
 
 // Print a running factory's log in this terminal, line by line, as it grows.
 const tailing = new Set()
