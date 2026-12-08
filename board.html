@@ -1778,7 +1778,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.rework";
+      const BOARD_VERSION = "2026-12-08.slots";
       let serverStale = null; // why the timing can't be trusted, or null
       let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
@@ -2379,12 +2379,16 @@
         if (fac) {
           fac.hidden = !factory;
           if (factory) {
-            const r = factory.running;
-            const mins = r ? Math.max(0, Math.round((Date.now() - toMs(r.started)) / 60000)) : 0;
-            const quiet = r && r.quietMs > 5 * 60000 ? " · quiet " + Math.round(r.quietMs / 60000) + " min" : "";
-            let t = r ? "Factory building " + r.key + " · " + mins + " min" + quiet
+            // Up to factory.slots builds at once, one per epic; the second in a worktree of its own.
+            const runs = factory.runs || (factory.running ? [factory.running] : []);
+            const quietOne = runs.find((r) => r.quietMs > 5 * 60000);
+            const quiet = quietOne ? " · " + quietOne.key + " quiet " + Math.round(quietOne.quietMs / 60000) + " min" : "";
+            const one = (r) => r.key + (r.preparing ? " (setting up its worktree)" : r.dir ? " in " + r.dir.replace(/^\.\.\//, "") + " :" + r.appPort : "") +
+              " · " + Math.max(0, Math.round((Date.now() - toMs(r.started)) / 60000)) + " min";
+            let t = runs.length ? "Factory building " + runs.map(one).join(" | ") + quiet
               : factory.off ? "Factory off: " + factory.off
-              : "Factory on: drag a story to Ready for Dev";
+              : "Factory on: drag stories to Ready for Dev (" + (factory.slots || 1) + " at once, one per epic)";
+            const r = runs[0];
             const elsewhere = (factory.watchers || []).filter((e) => e !== "*");
             if (elsewhere.length) t += " · " + elsewhere.join(", ") + " built in another checkout";
             fac.textContent = t;
@@ -2475,7 +2479,7 @@
 
       function renderPipeline(r, pipe, named) {
         const h = el("h3", null, r.kind === "delivery"
-          ? "Story " + r.focus.key + " · " + (r.focus.title || "") + (r.epic ? " · " + r.epic.key : "")
+          ? "Story " + r.focus.key + " · " + (r.focus.title || "") + (r.epic ? " · " + r.epic.key : "") + whereBuilt(r.focus.key)
           : "Discovery · " + (r.slug || r.run.name) + (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
         const best = savedRunsList.filter((x) => ((x.summary || {}).kind || "delivery") === (r.kind || "discovery"))
           .map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
@@ -2637,7 +2641,8 @@
         let quietMs = 0;
         if (nowStation && !nowStation.human && nowStation.id !== "ready") {
           const lastAt = live && live.last ? live.last.at : NaN;
-          const fr = factory && factory.running && r.focus && factory.running.key === r.focus.key ? factory.running.quietMs : NaN;
+          const fRun = factory && r.focus && (factory.runs || (factory.running ? [factory.running] : [])).find((x) => x.key === r.focus.key);
+          const fr = fRun ? fRun.quietMs : NaN;
           quietMs = ok(fr) ? fr : ok(lastAt) ? nowMs - lastAt : 0;
         }
         const QUIET = 5 * MIN;
@@ -3363,6 +3368,12 @@
       // Who a story is waiting on. 👤 you: your review (Ready for Approval) or your acceptance (In Acceptance).
       // 🤖 the AI: writing and designing it (its feature's discovery running) or reworking it from your comment.
       // 🏭 the factory: it picks the story up from Ready for Dev and builds it.
+      // A build in a worktree of its own says where, on its line's title.
+      function whereBuilt(key) {
+        const run = factory && (factory.runs || []).find((x) => x.key === key && x.dir);
+        return run ? " · in " + run.dir.replace(/^\.\.\//, "") + " :" + run.appPort : "";
+      }
+
       function markOf(item) {
         if (!item || item.type === "Epic") return null;
         const col = columnOf(item);
@@ -3378,12 +3389,18 @@
         if (col === APPROVAL) return { who: "you", text: "👤 Your review", tip: "Read its criteria and screens. Approve: drag it to Ready for Dev. Change something: drag it to New with what to change." };
         if (col === "In Acceptance") return { who: "you", text: "👤 Your acceptance", tip: "Watch the QA videos. Accept: drag to Done. Not right: drag back to Ready for Dev with what's wrong." };
         if (!factory) return null;
-        const running = f.running && f.running.key === item.key;
-        if (running) return { who: "factory", busy: true, text: "🏭 Factory building it" };
+        const runs = f.runs || (f.running ? [f.running] : []);
+        const mine = runs.find((r) => r.key === item.key);
+        if (mine) return { who: "factory", busy: true,
+          text: mine.preparing ? "🏭 Setting up a worktree to build it" : "🏭 Factory building it" + (mine.dir ? " in " + mine.dir.replace(/^\.\.\//, "") : ""),
+          tip: mine.dir ? "A checkout of its own at " + mine.dir + ", app on :" + mine.appPort + ". Merge its branch when it's accepted." : "" };
         if (col === READY) {
           if (f.off) return { who: "factory", text: "🏭 Factory off" };
           const deps = (Array.isArray(item.dependsOn) ? item.dependsOn : []).filter((k) => { const d = items.find((x) => x.key === k); return !d || columnOf(d) !== "Done"; });
-          return { who: "factory", text: deps.length ? "🏭 Factory takes it after " + deps.join(", ") : f.running ? "🏭 Factory takes it next" : "🏭 Factory picks it up" };
+          if (deps.length) return { who: "factory", text: "🏭 Factory takes it after " + deps.join(", ") };
+          const sameEpic = runs.find((r) => item.parent && r.epic === item.parent);
+          if (sameEpic) return { who: "factory", text: "🏭 Factory takes it after " + sameEpic.key + " (same epic)" };
+          return { who: "factory", text: runs.length >= (f.slots || 1) ? "🏭 Factory takes it next" : "🏭 Factory picks it up" };
         }
         return null;
       }

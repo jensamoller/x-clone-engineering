@@ -29,6 +29,13 @@
  *                     Progress, and send a story back (Ready for Approval -> New, with what to change and
  *                     "scope": "story" or "epic"; where the repo has factory.mjs, the board runs /rework
  *                     on it by itself, and the story returns to Ready for Approval marked with what changed)
+ *
+ * The factory (where the repo has factory.mjs and .claude/factory-settings.json): every story a PO moves
+ * to Ready for Dev is built by itself, up to BOARD_FACTORY_SLOTS (2) at once, one per epic. The first
+ * builds in this checkout; another epic's story builds in a git worktree the board makes next to it
+ * (../<repo>-<epic>, branch factory/<epic>, with its own dev server on 5174+), from this checkout's last
+ * commit plus its uncommitted docs and settings. The epic keeps that worktree for its later stories;
+ * merging its branch back is a person's job. docs/tracker/worktrees.json lists them.
  *        A push back needs a comment (the reason), saved with the move. `from` is the column the
  *        caller expects the item to be in: if someone moved it since, the move is refused (409).
  *        Without a role (older tools) any move is allowed except to Ready for Dev and to Done, which
@@ -92,7 +99,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.rework"
+const BOARD_VERSION = "2026-12-08.slots"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -1364,22 +1371,46 @@ function alive(pid) {
     return err.code === "EPERM"
   }
 }
-function runningFactory() {
+// Several builds at once, one per epic: the first in this checkout, the others each in a git worktree
+// of their own next to it (../<repo>-<epic>), with their own dev server, made by the board. Stories of
+// one epic share code, so they never build at the same time. BOARD_FACTORY_SLOTS sets how many (2).
+const SLOTS = Math.max(1, Number(process.env.BOARD_FACTORY_SLOTS) || 2)
+const WORKTREES = path.join(ROOT, "docs", "tracker", "worktrees.json")
+function readRuns() {
   try {
     const lock = JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8"))
-    if (lock && lock.pid && alive(lock.pid)) {
+    return Array.isArray(lock.runs) ? lock.runs : lock && lock.pid ? [lock] : [] // the old one-run lock
+  } catch {
+    return []
+  }
+}
+function writeRuns(runs) {
+  if (runs.length) fs.writeFileSync(FACTORY_LOCK, JSON.stringify({ runs }, null, 2) + "\n")
+  else fs.rmSync(FACTORY_LOCK, { force: true })
+}
+function dropRun(key) {
+  writeRuns(readRuns().filter((r) => r.key !== key))
+}
+// The runs still going. One that died while nobody watched (a board restart, a crash) is finished now, once.
+function runningFactories() {
+  const runs = readRuns()
+  const live = []
+  for (const r of runs) {
+    if (r.pid && alive(r.pid)) {
       try {
-        lock.quietMs = Date.now() - fs.statSync(path.join(ROOT, lock.log)).mtimeMs
+        r.quietMs = Date.now() - fs.statSync(path.join(ROOT, r.log)).mtimeMs
       } catch {}
-      return lock
+      live.push(r)
+    } else if (r.key) {
+      finishFactory(r.key, { code: null, lost: true, log: r.log, started: r.started }).catch(() => {})
+      if (r.devPid) stopDev(r.devPid)
     }
-    // It died while nobody watched (a board restart, a crash): finish it now, once.
-    if (lock && lock.key) {
-      fs.rmSync(FACTORY_LOCK, { force: true })
-      finishFactory(lock.key, { code: null, lost: true, log: lock.log, started: lock.started }).catch(() => {})
-    }
-  } catch {}
-  return null
+  }
+  if (live.length !== runs.length) writeRuns(live)
+  return live
+}
+function runningFactory() {
+  return runningFactories()[0] || null
 }
 
 // How a factory run ended. Anything but a story that moved on (In Review or later, or moved by a
@@ -1427,7 +1458,8 @@ function factoryState() {
   const off = process.env.BOARD_FACTORY === "off" ? "turned off (BOARD_FACTORY=off)"
     : !fs.existsSync(FACTORY_SETTINGS) ? "no .claude/factory-settings.json yet (Step 17 creates it)" : null
   const live = [...watchers].filter(([, at]) => Date.now() - at < WATCHER_TTL).map(([epic]) => epic)
-  return { auto: !off, off, running: runningFactory(), watchers: live, reworking: reworkingKeys(), discovering: discoveringSlugs }
+  const runs = runningFactories()
+  return { auto: !off, off, running: runs[0] || null, runs, slots: SLOTS, watchers: live, reworking: reworkingKeys(), discovering: discoveringSlugs }
 }
 
 // The features whose discovery the board is running right now (their New stories are being written and designed).
@@ -1463,20 +1495,140 @@ function tail(file, key) {
   })
 }
 
+// ---------------------------------------------------------------- worktrees for a second build
+const repoName = path.basename(ROOT)
+function readWorktrees() {
+  try {
+    return JSON.parse(fs.readFileSync(WORKTREES, "utf8"))
+  } catch {
+    return {}
+  }
+}
+// Run a command, its output into the story's log; resolves with its exit code and output.
+function run(cmd, args, { cwd, log, input, env } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"], shell: process.platform === "win32" })
+    let out = ""
+    const write = (d) => {
+      out += d
+      if (log) fs.appendFileSync(log, d)
+    }
+    child.stdout.on("data", write)
+    child.stderr.on("data", write)
+    child.on("error", (err) => resolve({ code: -1, out: out + err.message }))
+    child.on("close", (code) => resolve({ code, out }))
+    if (input !== undefined) child.stdin.end(input)
+    else child.stdin.end()
+  })
+}
+const note = (log, line) => fs.appendFileSync(log, `[board] ${line}\n`)
+async function must(what, p) {
+  const r = await p
+  if (r.code !== 0) throw new Error(`${what} failed (exit ${r.code}): ${one(r.out.split("\n").filter(Boolean).slice(-3).join(" "), 300)}`)
+  return r
+}
+function copyIfThere(from, to) {
+  if (!fs.existsSync(from)) return false
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.cpSync(from, to, { recursive: true, force: true })
+  return true
+}
+// The epic's checkout next to this one: made from this one as it is now, committed or not.
+async function worktreeFor(epic, log) {
+  const name = `${repoName}-${epic.toLowerCase()}`
+  const dir = path.join(path.dirname(ROOT), name)
+  const branch = `factory/${epic.toLowerCase()}`
+  const known = readWorktrees()
+  if (!fs.existsSync(path.join(dir, ".git"))) {
+    note(log, `Making a worktree for ${epic}: ${dir} on branch ${branch}`)
+    const exists = (await run("git", ["rev-parse", "--verify", "--quiet", branch], { cwd: ROOT })).code === 0
+    await must("git worktree add", run("git", exists ? ["worktree", "add", dir, branch] : ["worktree", "add", "-b", branch, dir], { cwd: ROOT, log }))
+    // This checkout's changes that aren't committed yet (the stories, their designs, your edits to the
+    // CLAUDE.md files and skills) go with it; the app's code and tests don't: they come from the last
+    // commit, so a build running here meanwhile never leaks half-written code into the other branch.
+    const notCode = ["--", ".", ":(exclude)src/frontend/src", ":(exclude)src/frontend/e2e", ":(exclude)docs/tracker", ":(exclude)docs/qa"]
+    const diff = await run("git", ["diff", "HEAD", "--binary", ...notCode], { cwd: ROOT })
+    if (diff.out.trim()) await must("applying the uncommitted changes", run("git", ["apply", "--whitespace=nowarn"], { cwd: dir, input: diff.out, log }))
+    const others = (await run("git", ["ls-files", "--others", "--exclude-standard", "-z", ...notCode], { cwd: ROOT })).out.split("\0").filter(Boolean)
+    for (const f of others) copyIfThere(path.join(ROOT, f), path.join(dir, f))
+    note(log, `Copied ${others.length} new file(s) and the uncommitted changes.`)
+    known[epic] = { dir, branch, created: isoNow() }
+    fs.writeFileSync(WORKTREES, JSON.stringify(known, null, 2) + "\n")
+  }
+  // Every time: the latest stories and designs (a rework may have changed them), the board's data, the
+  // factory's allowlist, the saved sign-in for the tests (copied, never read) and where the board is.
+  for (const d of ["ideas", "prds", "epics", "stories", "designs"]) copyIfThere(path.join(ROOT, "docs", d), path.join(dir, "docs", d))
+  for (const f of ["docs/tracker/board-data.js", ".claude/factory-settings.json", ".claude/settings.local.json",
+    "src/frontend/e2e/.auth/user.json", "src/frontend/.env"]) copyIfThere(path.join(ROOT, f), path.join(dir, f))
+  fs.writeFileSync(path.join(dir, ".board-server.json"), JSON.stringify({ port: boardPort }) + "\n")
+  if (!fs.existsSync(path.join(dir, "src", "frontend", "node_modules"))) {
+    note(log, "Installing the app's packages in the worktree (pnpm install, a minute or two the first time)…")
+    await must("pnpm install", run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: path.join(dir, "src", "frontend"), log }))
+  }
+  return dir
+}
+async function portFree(port) {
+  try {
+    await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(700) })
+    return false
+  } catch (err) {
+    return !String(err && (err.cause?.code || err.message)).match(/timeout|abort/i) // refused: free
+  }
+}
+async function startDev(dir, used, log) {
+  let port = 5174
+  while (used.includes(port) || !(await portFree(port))) port++
+  note(log, `Starting the worktree's dev server on :${port}…`)
+  const fd = fs.openSync(log, "a")
+  const child = spawn("pnpm", ["dev", "--port", String(port), "--strictPort"], {
+    cwd: path.join(dir, "src", "frontend"), detached: true, stdio: ["ignore", fd, fd], shell: process.platform === "win32",
+    env: { ...process.env, APP_PORT: String(port) },
+  })
+  fs.closeSync(fd)
+  child.unref()
+  for (let i = 0; i < 90; i++) {
+    await sleep(1000)
+    if (!alive(child.pid)) throw new Error(`the dev server on :${port} exited at start: see the log`)
+    try {
+      const r = await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(1500) })
+      if (r.status < 500) return { port, pid: child.pid }
+    } catch {}
+  }
+  stopDev(child.pid)
+  throw new Error(`the dev server on :${port} didn't answer within 90 s`)
+}
+function stopDev(pid) {
+  try {
+    process.kill(-pid, "SIGTERM") // its whole group: pnpm, vite
+  } catch {
+    try {
+      process.kill(pid, "SIGTERM")
+    } catch {}
+  }
+}
+
 let dispatching = false
 async function dispatch(port) {
   if (dispatching) return
   dispatching = true
   try {
     const state = factoryState()
-    if (!state || !state.auto || state.running || state.watchers.includes("*")) return
+    if (!state || !state.auto || state.watchers.includes("*")) return
+    const runs = state.runs
+    if (runs.length >= SLOTS) return
     const board = await readBoard()
     const byKey = new Map(board.items.map((i) => [i.key, i]))
+    // An epic already building waits for its story to finish: stories of one epic share code.
+    const busy = new Set(runs.map((r) => r.epic).filter(Boolean))
     const next = board.items
-      .filter((i) => i.type !== "Epic" && statusOf(i.status) === READY && !state.watchers.includes(i.parent))
+      .filter((i) => i.type !== "Epic" && statusOf(i.status) === READY && !state.watchers.includes(i.parent) && !(i.parent && busy.has(i.parent)))
       .sort((a, b) => keyNum(a.key) - keyNum(b.key))
       .find((s) => (s.dependsOn || []).every((d) => statusOf(byKey.get(d)?.status) === "Done"))
     if (!next) return
+    // Where: an epic that has its worktree builds there; otherwise this checkout, if it's free; otherwise
+    // a new worktree for the epic.
+    const epic = next.parent || next.key
+    const here = !readWorktrees()[epic] && !runs.some((r) => !r.dir)
     // Claim it through the API, like any other move: the same rules, history and timing.
     const res = await fetch(`http://127.0.0.1:${port}/api/items/${next.key}/status`, {
       method: "POST",
@@ -1487,26 +1639,16 @@ async function dispatch(port) {
     await fsp.mkdir(FACTORY_LOGS, { recursive: true })
     const stamp = isoNow().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")
     const log = path.join(FACTORY_LOGS, `${next.key}-${stamp}.log`)
-    const fd = fs.openSync(log, "a")
-    // Detached: restarting the board (a newer version, Ctrl+C) never kills a build half-way.
-    const child = spawn(process.execPath, [FACTORY, next.key], { cwd: ROOT, detached: true, stdio: ["ignore", fd, fd], env: process.env })
-    fs.closeSync(fd)
-    child.unref()
-    const lock = { pid: child.pid, key: next.key, started: isoNow(), log: path.relative(ROOT, log) }
-    fs.writeFileSync(FACTORY_LOCK, JSON.stringify(lock) + "\n")
-    child.on("exit", (code) => {
-      console.log(`Factory: ${next.key} finished (exit ${code}).`)
-      try {
-        if (JSON.parse(fs.readFileSync(FACTORY_LOCK, "utf8")).pid === child.pid) fs.rmSync(FACTORY_LOCK, { force: true })
-      } catch {}
-      // factory.mjs reports how it ended; if it died before it could, finish it here.
-      const started = Date.parse(lock.started)
-      setTimeout(() => {
-        if (!(reported.get(next.key) >= started)) finishFactory(next.key, { code, log: lock.log }).catch(() => {})
-      }, 1500)
-    })
-    console.log(`Factory: ${next.key} was in ${READY}, so it's being built now (pid ${child.pid}, log ${lock.log}).`)
+    fs.appendFileSync(log, "")
     tail(log, next.key)
+    const entry = { pid: process.pid, key: next.key, epic, started: isoNow(), log: path.relative(ROOT, log), preparing: !here }
+    writeRuns([...readRuns().filter((r) => r.key !== next.key), entry])
+    launch(next.key, epic, here, log, entry, runs.map((r) => r.appPort).filter(Boolean)).catch(async (err) => {
+      console.error(`Factory: ${next.key} couldn't start: ${err.message}`)
+      note(log, `Couldn't start: ${err.message}`)
+      dropRun(next.key)
+      await finishFactory(next.key, { result: `The board couldn't start the build: ${err.message}`, log: entry.log }).catch(() => {})
+    })
   } catch (err) {
     console.error(`Factory: couldn't start (${err.message}).`)
   } finally {
@@ -1514,17 +1656,53 @@ async function dispatch(port) {
   }
 }
 
+async function launch(key, epic, here, log, entry, usedPorts) {
+  let dir = ROOT
+  let dev = null
+  if (!here) {
+    console.log(`Factory: ${key} builds in its epic's worktree (${epic}: ${readWorktrees()[epic] ? "reusing it" : "this checkout is busy, so making one"}).`)
+    dir = await worktreeFor(epic, log)
+    dev = await startDev(dir, usedPorts, log)
+  }
+  const fd = fs.openSync(log, "a")
+  // Detached: restarting the board (a newer version, Ctrl+C) never kills a build half-way.
+  const child = spawn(process.execPath, [path.join(dir, "factory.mjs"), key], {
+    cwd: dir, detached: true, stdio: ["ignore", fd, fd],
+    // The worktree's run writes its step log here, so the board shows it like any other.
+    env: { ...process.env, BOARD_PORT: String(boardPort), FACTORY_LOGS_DIR: FACTORY_LOGS, BOARD_ROOT: ROOT, ...(dev ? { APP_PORT: String(dev.port) } : {}) },
+  })
+  fs.closeSync(fd)
+  child.unref()
+  Object.assign(entry, { pid: child.pid, preparing: false },
+    dir === ROOT ? {} : { dir: path.relative(ROOT, dir), appPort: dev.port, devPid: dev.pid })
+  writeRuns([...readRuns().filter((r) => r.key !== key), entry])
+  child.on("exit", (code) => {
+    console.log(`Factory: ${key} finished (exit ${code}).`)
+    dropRun(key)
+    if (dev) {
+      note(log, `Stopping the worktree's dev server on :${dev.port} (the next build there starts it again).`)
+      stopDev(dev.pid)
+    }
+    // factory.mjs reports how it ended; if it died before it could, finish it here.
+    const started = Date.parse(entry.started)
+    setTimeout(() => {
+      if (!(reported.get(key) >= started)) finishFactory(key, { code, log: entry.log }).catch(() => {})
+    }, 1500)
+  })
+  console.log(`Factory: ${key} was in ${READY}, so it's being built now${dir === ROOT ? "" : ` in ${path.relative(ROOT, dir)} (app :${dev.port})`} (pid ${child.pid}, log ${entry.log}).`)
+}
+
+let boardPort = 4000
 function startFactoryLoop(port) {
+  boardPort = port
   const state = factoryState()
   if (!state) return
-  if (state.running) {
-    console.log(`Factory: ${state.running.key} is still being built (pid ${state.running.pid}); following its log.`)
-    tail(path.join(ROOT, state.running.log), state.running.key)
-  } else if (state.off) {
-    console.log(`Factory: won't start stories yet: ${state.off}.`)
-  } else {
-    console.log(`Factory: on. A story moved to ${READY} is built automatically, one at a time.`)
+  for (const r of state.runs) {
+    console.log(`Factory: ${r.key} is still being built${r.dir ? " in " + r.dir : ""} (pid ${r.pid}); following its log.`)
+    tail(path.join(ROOT, r.log), r.key)
   }
+  if (state.off) console.log(`Factory: won't start stories yet: ${state.off}.`)
+  else if (!state.runs.length) console.log(`Factory: on. A story moved to ${READY} is built automatically: up to ${SLOTS} at once, one per epic, the second in a worktree of its own.`)
   setInterval(() => dispatch(port), 3000).unref()
   dispatch(port)
 }
