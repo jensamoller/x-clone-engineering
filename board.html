@@ -957,6 +957,14 @@
       .lsteps { border-right: 1px solid var(--border); padding: 6px 0; font-size: 0.78rem; max-height: 240px; overflow: auto; }
       .lsteps div { display: flex; gap: 7px; padding: 4px 12px; align-items: baseline; }
       .lsteps .cur { background: var(--primary-bg); font-weight: 600; }
+      .lsteps .apphead { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding-bottom: 2px; }
+      .lsteps .app { display: block; padding: 6px 12px; border-bottom: 1px dashed var(--border); }
+      .lsteps .app a { color: var(--text); text-decoration: none; display: block; line-height: 1.35; }
+      .lsteps .app .sub2 { display: block; font-size: 0.7rem; color: var(--text-muted); }
+      .lsteps .tag { display: inline-block; margin-top: 3px; border-radius: 8px; padding: 0 7px; font-size: 0.68rem; font-weight: 700; background: var(--border); color: var(--text-secondary); }
+      .lsteps .tag.go { background: rgba(59, 130, 246, 0.15); color: #2563eb; }
+      .lsteps .tag.on { background: rgba(92, 138, 94, 0.15); color: var(--success); }
+      .lsteps .tag.bad { background: rgba(180, 72, 58, 0.12); color: #b4483a; }
       .lsteps .sub { padding-left: 26px; color: #6a55b8; font-size: 0.74rem; justify-content: space-between; }
       .lsteps .mk { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border); align-self: center; }
       .lsteps .mk.completed { background: var(--success); border-color: var(--success); }
@@ -2391,6 +2399,31 @@
         pipe.appendChild(dr);
       }
 
+      // The PO's check: the run's stories in the order to approve them, with what each needs first.
+      function approvalList(r) {
+        if (!r.epic || !currentData) return '<div class="dim">No stories for this run yet.</div>';
+        const items = currentData.items || [];
+        const stories = items.filter((x) => x.parent === r.epic.key && x.type !== "Epic")
+          .sort((a, b) => Number(a.key.split("-").pop()) - Number(b.key.split("-").pop()));
+        if (!stories.length) return '<div class="dim">No stories for this run yet.</div>';
+        const done = (k) => { const d = items.find((x) => x.key === k); return d && columnOf(d) === "Done"; };
+        let firstMarked = false;
+        return '<div class="apphead">Approve by dragging to Ready for Dev, as the PO</div>' + stories.map((x) => {
+          const col = columnOf(x);
+          const deps = (Array.isArray(x.dependsOn) ? x.dependsOn : []).filter((k) => !done(k));
+          const crit = Array.isArray(x.acceptanceCriteria) ? x.acceptanceCriteria.length : 0;
+          const screens = x.design && Array.isArray(x.design.screens) ? x.design.screens.length : 0;
+          let tag;
+          if (col !== "New") tag = '<span class="tag on">' + escapeHtml(col) + "</span>";
+          else if (x.factory && x.factory.state === "stopped") tag = '<span class="tag bad">stopped: fix first</span>';
+          else if (deps.length) tag = '<span class="tag">after ' + escapeHtml(deps.join(", ")) + "</span>";
+          else if (!firstMarked) { firstMarked = true; tag = '<span class="tag go">approve this first</span>'; }
+          else tag = '<span class="tag">ready to approve</span>';
+          return '<div class="app"><a href="#' + escapeHtml(x.key) + '"><b>' + escapeHtml(x.key) + "</b> " + escapeHtml(x.title || "") + "</a>" +
+            '<span class="sub2">' + crit + " criteria · " + (screens ? screens + " screen" + (screens > 1 ? "s" : "") : "no design yet") + "</span>" + tag + "</div>";
+        }).join("");
+      }
+
       // ---------------------------------------------------------------- the drawer: one station's log
       function drawerFor(r, s, nowMs) {
         let d = drawers.get(r.run.id);
@@ -2457,7 +2490,7 @@
         const steps = panel(".lsteps"), log = panel(".llog"), side = panel(".lside");
         // Human steps and the queue: the board's own record (moves and comments), not a session.
         if (s.human || s.id === "ready" || s.id === "brief") {
-          steps.innerHTML = "";
+          steps.innerHTML = (s.id === "check" || s.id === "ready") ? approvalList(r) : "";
           const rows = [];
           if (s.id === "brief") rows.push([r.start, "Run started: " + r.run.name]);
           const win = windowOf(r, s, nowMs);
@@ -2474,7 +2507,12 @@
           }
           log.innerHTML = rows.length ? rows.sort((a, b) => a[0] - b[0]).map(([t, x]) => '<div><span class="n">' + hms(t) + "</span>" + escapeHtml(x) + "</div>").join("")
             : '<div class="dim">' + (s.id === "check" ? "Approve a story by dragging it to Ready for Dev, as the PO." : s.id === "accept" ? "Accept by dragging the story to Done, or send it back to Ready for Dev with a reason." : "Nothing yet.") + "</div>";
-          side.innerHTML = s.human ? '<h4>Waiting for a person</h4><div class="dim">' + (s.state === "now" ? "Waiting " + mins(s.took) + "." : s.state === "done" ? "Took " + mins(s.took) + "." : "Not yet.") + "</div>" : "";
+          const design = docFile(r, "design");
+          side.innerHTML = (s.human ? '<h4>Waiting for a person</h4><div class="dim">' + (s.state === "now" ? "Waiting " + mins(s.took) + "." : s.state === "done" ? "Took " + mins(s.took) + "." : "Not yet.") + "</div>" : "") +
+            (s.id === "check" ? "<h4>Before you approve</h4>" +
+              "<div><span>Look at every screen of the story you approve</span></div>" +
+              "<div><span>Read the decisions discovery made without asking (end of discovery, and Open questions in the design note)</span></div>" +
+              (design ? '<a href="/' + escapeHtml(design) + '" target="_blank" rel="noopener">Open the design note ›</a>' : "") : "");
           return;
         }
         // Steps: the skill's own task list, and the agents it called.
