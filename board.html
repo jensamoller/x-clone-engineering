@@ -2071,6 +2071,8 @@
           renderPipeline(r, pipe, rs.length > 1);
           return pipe;
         }));
+        // Now that the redrawn pipelines are on the page, put each log back where its reader left it.
+        box.querySelectorAll(".ldr").forEach(restoreScroll);
       }
 
       function renderPipeline(r, pipe, named) {
@@ -2321,7 +2323,8 @@
             (nowStation.status ? " or the board's terminal." : " and check your Claude session.");
           pipe.appendChild(a);
         }
-        pipe.appendChild(drawerFor(r, all.find((s) => s.id === selId) || all[0], nowMs));
+        const dr = drawerFor(r, all.find((s) => s.id === selId) || all[0], nowMs);
+        pipe.appendChild(dr);
       }
 
       // ---------------------------------------------------------------- the drawer: one station's log
@@ -2331,6 +2334,14 @@
           d = el("div", "ldr");
           d.innerHTML = '<div class="ldh" role="button" tabindex="0"><span class="tog"></span><b class="ttl"></b><span class="chip"></span>' +
             '<span class="peek"></span><span class="meta"></span></div><div class="ldb"><div class="lsteps"></div><div class="llog" tabindex="0"></div><div class="lside"></div></div>';
+          // Each panel remembers where you were: at the bottom it follows new lines, scrolled up it stays.
+          d.querySelectorAll(".lsteps, .llog, .lside").forEach((p) => {
+            p.addEventListener("scroll", () => {
+              if (d._restoring) return;
+              p._top = p.scrollTop;
+              p._stick = p.scrollHeight - p.scrollTop - p.clientHeight < 24;
+            }, { passive: true });
+          });
           const head = d.querySelector(".ldh");
           const toggle = () => { const st = stateOf(r.run.id); st.closed = !st.closed; saveLine(); updateTiming(); };
           head.addEventListener("click", toggle);
@@ -2340,6 +2351,15 @@
         const st = stateOf(r.run.id);
         d.classList.toggle("closed", !!st.closed);
         d.dataset.stage = s.id;
+        if (d._stage !== s.id) {
+          // Another station: start fresh, at the newest line if it's running, else at the top.
+          d._stage = s.id;
+          d.querySelectorAll(".lsteps, .llog, .lside").forEach((p) => {
+            p._html = null;
+            p._top = 0;
+            p._stick = s.state === "now" && p.classList.contains("llog");
+          });
+        }
         d.querySelector(".tog").textContent = st.closed ? "▸" : "▾";
         const keyPart = s.status && r.focus ? " · " + r.focus.key : "";
         d.querySelector(".ttl").textContent = (ICON[s.id] ? ICON[s.id] + " " : s.human ? "👤 " : "") + s.label + keyPart;
@@ -2365,8 +2385,12 @@
         return d;
       }
       function fillDrawer(d, r, s, lg, nowMs) {
-        const steps = d.querySelector(".lsteps"), log = d.querySelector(".llog"), side = d.querySelector(".lside");
-        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+        // Only touch a panel when its content changed: rewriting it on every refresh loses the scroll.
+        const panel = (sel) => {
+          const node = d.querySelector(sel);
+          return { set innerHTML(h) { if (node._html !== h) { node.innerHTML = h; node._html = h; } } };
+        };
+        const steps = panel(".lsteps"), log = panel(".llog"), side = panel(".lside");
         // Human steps and the queue: the board's own record (moves and comments), not a session.
         if (s.human || s.id === "ready" || s.id === "brief") {
           steps.innerHTML = "";
@@ -2410,7 +2434,6 @@
           }).join("") + (s.state === "now" ? '<div class="cursor">▌</div>' : "")
             : '<div class="dim">' + (s.state === "pending" ? "This step hasn't started." : SESSION_STAGES.includes(s.id) ? "No session log for this step. The run-clock hook sends your session to the board on your next prompt." : "No factory log for this step.") + "</div>";
         } else if (!lg) log.innerHTML = '<div class="dim">' + (s.state === "pending" ? "This step hasn't started." : "Loading…") + "</div>";
-        if (atBottom || s.state === "now") log.scrollTop = log.scrollHeight;
         // The side panel: what the step produced, or the criteria.
         if (FACTORY_STAGES.includes(s.id) && r.focus) {
           const item = (currentData && currentData.items || []).find((x) => x.key === r.focus.key);
@@ -2437,6 +2460,15 @@
           } else h += '<div class="dim">' + (s.state === "pending" ? "Nothing yet." : "No file yet.") + "</div>";
           side.innerHTML = h;
         } else side.innerHTML = "";
+      }
+
+      // Put each panel back where it was after a redraw moved the drawer (moving resets the scroll).
+      function restoreScroll(d) {
+        d._restoring = true;
+        d.querySelectorAll(".lsteps, .llog, .lside").forEach((p) => {
+          p.scrollTop = p._stick ? p.scrollHeight : p._top || 0;
+        });
+        requestAnimationFrame(() => requestAnimationFrame(() => { d._restoring = false; }));
       }
 
       // The logs: the step each open drawer shows, and each running step (its machine's screen).
