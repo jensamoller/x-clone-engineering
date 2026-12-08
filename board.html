@@ -882,7 +882,7 @@
       .ls.now .larm { animation: l-work 0.6s ease-in-out infinite alternate; animation-delay: var(--sync2, 0ms); }
       .ls.pending .scr, .ls.skipped .scr { color: #7d746c; }
       .ls.skipped .lm { opacity: 0.45; }
-      .ls.sel .lm { outline: 2px solid var(--primary); outline-offset: 3px; }
+      .ls.sel .lm { outline: 2px dotted var(--text-secondary); outline-offset: 4px; }
       @keyframes l-blink { 50% { opacity: 0.35; } }
       @keyframes l-work { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
       .ls.human .lm { background: #fbf6ec; border: 2px dashed #d7b98a; }
@@ -906,7 +906,26 @@
       .llab .t.over { color: #b4483a; font-weight: 600; } .llab.human .t { color: #b07d3a; }
       .llab .bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 4px; overflow: hidden; } .llab .bar i { display: block; height: 100%; background: var(--primary); }
       .llab.done .bar i { background: var(--success); } .llab.human .bar i { background: #d7a85a; }
-      .llab.sel .n { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: 3px; }
+      .llab.sel .n { text-decoration: underline dotted; text-decoration-color: var(--text-secondary); text-underline-offset: 3px; }
+      /* The run's state: only a working machine moves the belt. */
+      .lstate { display: inline-block; margin-right: 10px; padding: 2px 9px; border-radius: 10px; font-size: 0.72rem; letter-spacing: 0.02em; text-transform: none; font-weight: 700; vertical-align: 1px; }
+      .overall .await { color: #a77a12; font-weight: 600; }
+      .lstate.running { background: var(--primary-bg); color: var(--primary); }
+      .lstate.waiting { background: rgba(215, 161, 42, 0.14); color: #a77a12; }
+      .lstate.done { background: rgba(92, 138, 94, 0.15); color: var(--success); }
+      .lstate.failed { background: rgba(180, 72, 58, 0.12); color: #b4483a; }
+      .line:not(.run-running) .lbelt::before { animation: none; }
+      .line:not(.run-running) .larm { animation: none !important; }
+      .line.run-waiting .ls.human.now .lm, .line.run-waiting .ls.hop.now .lm { animation: l-wait 1.6s ease-in-out infinite; border-color: #d7a12a; border-style: solid; }
+      @keyframes l-wait { 50% { box-shadow: 0 0 0 5px rgba(215, 161, 42, 0.35); } }
+      .line.run-done .lfloor { background: linear-gradient(rgba(92, 138, 94, 0.10) 0 74%, rgba(92, 138, 94, 0.18) 74%); }
+      .line.run-done .lbelt { background: #4c5a4c; }
+      .line.run-done .ls.human.done:last-child .lm { border: 2px solid var(--success); background: rgba(92, 138, 94, 0.12); }
+      .line.run-done .ls.human.done:last-child .scr { color: var(--success); background: transparent; font-weight: 700; }
+      .line.run-failed .lfloor { background: linear-gradient(rgba(180, 72, 58, 0.06) 0 74%, rgba(180, 72, 58, 0.12) 74%); }
+      .litem.box.done { background: #cfe3cf; border-color: var(--success); color: #2f5a31; box-shadow: 0 0 0 2px var(--success); }
+      .litem.box.done::after { content: "✓"; position: absolute; top: -9px; right: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--success); color: #fff; font: 700 10px/16px sans-serif; text-align: center; }
+      .litem.box.failed { box-shadow: 0 0 0 2px #b4483a; }
       .lmini { display: none; gap: 3px; flex: 1; max-width: 420px; margin-left: 12px; vertical-align: middle; }
       .lmini i { flex: 1; height: 8px; border-radius: 2px; background: var(--border); }
       .lmini i.d { background: var(--success); } .lmini i.n { background: var(--primary); } .lmini i.h { background: #d7a85a; }
@@ -2080,7 +2099,7 @@
           (r.epic ? " · " + r.epic.key + " " + (r.epic.title || "") : ""));
         const best = savedRunsList.map((x) => x.summary && x.summary.total).filter((v) => ok(v) && v > 0);
         const sub = r.finished
-          ? "brief → acceptance · done in " + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
+          ? "brief → acceptance · " + (r.accepted ? "done in " : "built in ") + mins(r.elapsed) + " · ETA was " + mins(r.etaTotal)
           : "brief → acceptance · " + mins(r.elapsed) + " so far · ETA ~" + mins(r.elapsed + r.remaining) +
             (best.length ? " (best saved run: " + mins(Math.min(...best) * 1000) + ")" : "");
         h.appendChild(el("em", null, sub));
@@ -2107,10 +2126,13 @@
         overall.appendChild(track);
         const right = el("span");
         if (r.finished) {
-          right.appendChild(el("b", null, "Done in " + mins(r.elapsed)));
+          // Built is not done: the green check waits for the PO's acceptance.
+          right.appendChild(el("b", null, (r.accepted ? "Done in " : "Built in ") + mins(r.elapsed)));
           const diff = r.elapsed - r.etaTotal;
           right.appendChild(document.createTextNode(" · " + mins(Math.abs(diff)) + (diff <= 0 ? " under" : " over") + " ETA"));
-          right.appendChild(el("span", "done-check", "✓"));
+          const acc = r.stages.find((x) => x.final);
+          if (r.accepted) right.appendChild(el("span", "done-check", "✓"));
+          else right.appendChild(el("span", "await", " · waiting for your acceptance" + (acc && acc.took ? " (" + mins(acc.took) + ")" : "")));
           if (r.waiting >= MIN) right.appendChild(document.createTextNode(" · waited for people " + mins(r.waiting)));
         } else {
           right.appendChild(el("b", null, "~" + mins(r.remaining) + " remaining"));
@@ -2180,8 +2202,8 @@
       }
       function screenOf(r, s, live) {
         if (s.id === "brief") return escapeHtml(r.slug || r.run.name) + "<br>started " + clock(r.start);
-        if (s.id === "check") return "👤<br>" + (s.state === "done" ? "approved " + escapeHtml(r.focus ? r.focus.key : "") : s.state === "now" ? "waiting for you" : "you");
-        if (s.id === "accept") return "👤<br>" + (r.accepted ? "accepted" : s.state === "now" ? "waiting for you" : "you, with<br>the videos");
+        if (s.id === "check") return "👤<br>" + (s.state === "done" ? "approved " + escapeHtml(r.focus ? r.focus.key : "") : s.state === "now" ? "waiting for you<br>" + mins(s.took) : "you");
+        if (s.id === "accept") return "👤<br>" + (r.accepted ? "✓ accepted" : s.state === "now" ? "waiting for you" : "you, with<br>the videos");
         if (s.id === "ready") return "";
         if (s.state === "now") return live && live.last ? '<span class="lv">' + escapeHtml(live.last.text).slice(0, 70) + "</span>" : '<span class="lv">working…</span>';
         if (s.state === "done") {
@@ -2229,7 +2251,22 @@
           quietMs = ok(fr) ? fr : ok(lastAt) ? nowMs - lastAt : 0;
         }
         const QUIET = 5 * MIN;
-        const line = el("div", "line");
+        // The run's state, from what its stations say: only a working machine moves the belt.
+        const humanNow = nowStation && (nowStation.human || nowStation.id === "ready");
+        const runState = r.accepted ? "done" : stopped ? "failed" : nowStation && !humanNow ? "running" : "waiting";
+        const doneAt = r.accepted && r.focus ? historyOf(r.focus.key).filter((e) => e.status === "Done").map((e) => toMs(e.at)).pop() : NaN;
+        const waitText = nowStation && nowStation.id === "ready"
+          ? (factory && factory.off ? "Ready for Dev · the factory is off" : "Ready for Dev · waiting for the factory")
+          : nowStation && nowStation.human ? (nowStation.id === "check" ? "Your check · approve a story" : "Acceptance · accept or send back") + " · " + mins(nowStation.took)
+          : "nothing running · next: approve a story (drag it to Ready for Dev)";
+        const badge = el("span", "lstate " + runState,
+          runState === "done" ? "✓ Done" + (ok(doneAt) ? " · accepted " + clock(doneAt) : "")
+          : runState === "failed" ? "⛔ Stopped · " + r.focus.key
+          : runState === "running" ? "● Running · " + nowStation.label
+          : "⏸ Waiting · " + waitText);
+        const title = pipe.querySelector("summary h3");
+        if (title) title.insertBefore(badge, title.querySelector("em"));
+        const line = el("div", "line run-" + runState);
         line.style.setProperty("--sync1", -(nowMs % 1000) + "ms");
         line.style.setProperty("--sync2", -(nowMs % 1200) + "ms");
         // Group brackets above the machines.
@@ -2285,7 +2322,7 @@
           : nowStation ? all.indexOf(nowStation) : r.finished ? all.length - 1 : lastDone;
         const box = all.findIndex((s) => s.id === "check");
         const kind = at > box || (at === box && all[box].state === "done") ? "box" : "doc";
-        const item = el("div", "litem " + kind);
+        const item = el("div", "litem " + kind + (runState === "done" ? " done" : runState === "failed" ? " failed" : ""));
         item.innerHTML = kind === "doc" ? "<i></i><i></i><i></i>" : escapeHtml(r.focus ? r.focus.key : "");
         const left = (k) => "calc(" + ((k + 0.5) / all.length) * 100 + "% - " + (kind === "doc" ? 13 : 21) + "px)";
         const prevAt = itemPos.get(r.run.id);
