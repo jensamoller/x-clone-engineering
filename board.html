@@ -846,6 +846,93 @@
       .metrics .num b { color: var(--text); }
       .metrics table.runs { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
       .metrics table.runs td, .metrics table.runs th { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+
+      /* ---------------------------------------------------------------- the assembly line */
+      .lwrap { overflow-x: auto; margin: 6px 0 2px; }
+      .line { min-width: 980px; --lw: #d6cbbd; --lwb: #9c8b77; }
+      .lgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 6px; }
+      .lgrp { font-size: 0.62rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); border-top: 2px solid var(--border); padding-top: 3px; text-align: center; white-space: nowrap; overflow: hidden; }
+      .lgrp.human { border-top-color: #e4cfa6; color: #b07d3a; }
+      .lfloor { position: relative; height: 140px; margin-top: 6px; border-radius: 10px; background: linear-gradient(#f6f1ea 0 74%, #ebe2d6 74%); }
+      .lbelt { position: absolute; left: 1%; right: 1%; top: 106px; height: 15px; border-radius: 8px; background: #3b3632; overflow: hidden; }
+      .lbelt::before { content: ""; position: absolute; inset: 3px -40px; background: repeating-linear-gradient(90deg, #57504a 0 12px, #3b3632 12px 24px); animation: l-roll 1s linear infinite; animation-delay: var(--sync1, 0ms); }
+      @keyframes l-roll { to { transform: translateX(24px); } }
+      .lmrow { position: absolute; left: 0; right: 0; top: 8px; }
+      .lm { position: relative; height: 76px; margin: 0 3px; border-radius: 7px 7px 3px 3px; background: var(--lw); border: 2px solid var(--lwb); cursor: pointer; }
+      .lm:hover, .lm:focus-visible { box-shadow: 0 0 0 3px var(--primary-border); outline: none; }
+      .lm .scr { position: absolute; left: 4px; right: 4px; top: 4px; bottom: 19px; border-radius: 3px; background: #26221f; color: #9fd39f; font: 9.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 4px; overflow: hidden; word-break: break-word; }
+      .lm .scr .lv { color: #f0b49d; }
+      .lm .lic { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 12px; }
+      .lm .lamp { position: absolute; top: -7px; right: 5px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--lwb); background: #ccc; }
+      .lm .larm { position: absolute; left: 50%; bottom: -19px; width: 6px; height: 19px; margin-left: -3px; background: #8a7a68; border-radius: 3px; transform-origin: top; }
+      .lm .larm::after { content: ""; position: absolute; bottom: -5px; left: -6px; width: 18px; height: 6px; border-radius: 2px; background: #5d5650; }
+      .ls.done .lamp { background: var(--success); }
+      .ls.now .lm { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-border); }
+      .ls.now .lamp { background: #f0a23a; box-shadow: 0 0 7px #f0a23a; animation: l-blink 1s steps(2) infinite; animation-delay: var(--sync1, 0ms); }
+      .ls.now .larm { animation: l-work 0.6s ease-in-out infinite alternate; animation-delay: var(--sync2, 0ms); }
+      .ls.pending .scr, .ls.skipped .scr { color: #7d746c; }
+      .ls.skipped .lm { opacity: 0.45; }
+      .ls.sel .lm { outline: 2px solid var(--primary); outline-offset: 3px; }
+      @keyframes l-blink { 50% { opacity: 0.35; } }
+      @keyframes l-work { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+      .ls.human .lm { background: #fbf6ec; border: 2px dashed #d7b98a; }
+      .ls.human .scr { background: #fff8ea; color: #b07d3a; font-family: inherit; font-size: 10.5px; text-align: center; padding-top: 6px; }
+      .ls.human .larm { display: none; }
+      .ls.human.now .lm { border-color: #b07d3a; box-shadow: 0 0 0 3px rgba(176, 125, 58, 0.18); }
+      .ls.human.done .lm { border-color: #a9c7a9; }
+      .ls.hop .lm { clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%); border-radius: 3px; background: #fbf6ec; border: 2px dashed #d7b98a; }
+      .ls.hop .scr, .ls.hop .larm { display: none; }
+      .lwait { position: absolute; left: 50%; margin-left: -20px; width: 40px; height: 18px; border-radius: 3px; background: #efd9c2; border: 2px solid #a87a50; font: 700 8.5px/14px ui-monospace, Menlo, monospace; color: #5a3d22; text-align: center; }
+      .litem { position: absolute; top: 78px; width: 34px; height: 28px; transition: left 1.4s cubic-bezier(0.5, 0, 0.3, 1); z-index: 2; pointer-events: none; }
+      .litem.doc i { position: absolute; width: 26px; height: 30px; background: #fff; border: 2px solid #a89a88; border-radius: 2px; }
+      .litem.doc i:nth-child(1) { left: 6px; top: -6px; } .litem.doc i:nth-child(2) { left: 3px; top: -3px; }
+      .litem.doc i:nth-child(3) { left: 0; top: 0; background: repeating-linear-gradient(#fff 0 5px, #e2d8cb 5px 6px); background-clip: content-box; padding: 5px 4px; border-color: var(--primary); }
+      .litem.box { width: 42px; height: 26px; top: 81px; border-radius: 3px; background: #e2b48a; border: 2px solid #a87a50; font: 700 9px/22px ui-monospace, Menlo, monospace; color: #5a3d22; text-align: center; box-shadow: 0 0 0 2px var(--primary); }
+      .llab { padding: 6px 3px 0; min-width: 0; cursor: pointer; }
+      .llab .n { font-weight: 700; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+      .llab.done .n::before { content: "✓ "; color: var(--success); } .llab.now .n::before { content: "● "; color: var(--primary); }
+      .llab.skipped { opacity: 0.5; }
+      .llab .t { font-size: 0.7rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .llab .t.over { color: #b4483a; font-weight: 600; } .llab.human .t { color: #b07d3a; }
+      .llab .bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 4px; overflow: hidden; } .llab .bar i { display: block; height: 100%; background: var(--primary); }
+      .llab.done .bar i { background: var(--success); } .llab.human .bar i { background: #d7a85a; }
+      .llab.sel .n { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: 3px; }
+      .lmini { display: none; gap: 3px; flex: 1; max-width: 420px; margin-left: 12px; vertical-align: middle; }
+      .lmini i { flex: 1; height: 8px; border-radius: 2px; background: var(--border); }
+      .lmini i.d { background: var(--success); } .lmini i.n { background: var(--primary); } .lmini i.h { background: #d7a85a; }
+      details.pipe:not([open]) .lmini { display: inline-flex; width: 300px; }
+      .ldr { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+      .ldh { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--bg-secondary); border-bottom: 1px solid var(--border); font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; user-select: none; }
+      .ldh b { color: var(--text); font-size: 0.86rem; white-space: nowrap; }
+      .ldh .tog { color: var(--text-muted); width: 10px; }
+      .ldh .chip { border-radius: 10px; padding: 1px 8px; font-weight: 600; font-size: 0.72rem; white-space: nowrap; background: var(--border); }
+      .ldh .chip.live { background: var(--primary-bg); color: var(--primary); } .ldh .chip.past { background: rgba(92, 138, 94, 0.12); color: var(--success); }
+      .ldh .peek { display: none; font-family: ui-monospace, Menlo, monospace; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+      .ldh .meta { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ldr.closed .ldb { display: none; } .ldr.closed .ldh { border-bottom: none; }
+      .ldr.closed .peek { display: block; } .ldr.closed .meta { display: none; }
+      .ldb { display: grid; grid-template-columns: 230px minmax(0, 1fr) 250px; }
+      @media (max-width: 1000px) { .ldb { grid-template-columns: 1fr; } }
+      .lsteps { border-right: 1px solid var(--border); padding: 6px 0; font-size: 0.78rem; max-height: 240px; overflow: auto; }
+      .lsteps div { display: flex; gap: 7px; padding: 4px 12px; align-items: baseline; }
+      .lsteps .cur { background: var(--primary-bg); font-weight: 600; }
+      .lsteps .sub { padding-left: 26px; color: #6a55b8; font-size: 0.74rem; justify-content: space-between; }
+      .lsteps .mk { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border); align-self: center; }
+      .lsteps .mk.completed { background: var(--success); border-color: var(--success); }
+      .lsteps .mk.in_progress { border-color: var(--primary); border-top-color: transparent; animation: board-spin 1s linear infinite; }
+      .llog { background: #1f1b18; color: #e8e2dc; font: 11.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px 12px; height: 240px; overflow: auto; }
+      .llog .n { color: #7d746c; margin-right: 8px; } .llog .tl { color: #f0b49d; } .llog .x { color: #ef8f80; } .llog .g { color: #9fd39f; } .llog .ag { color: #c9b6f2; }
+      .llog .cl { color: #e8e2dc; } .llog .dim { color: #8f857c; } .llog .cursor { animation: l-blink 1s steps(2) infinite; }
+      .lside { padding: 8px 12px; font-size: 0.78rem; border-left: 1px solid var(--border); max-height: 240px; overflow: auto; }
+      .lside h4 { margin: 4px 0 4px; font-size: 0.8rem; }
+      .lside div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
+      .lside .g { color: var(--success); } .lside .x { color: #b4483a; } .lside .dim, .lsteps .dim { color: var(--text-muted); border: none; }
+      .lside .file { font-family: ui-monospace, Menlo, monospace; font-size: 0.72rem; }
+      .lside .hd { color: var(--text-secondary); }
+      .lside a { display: inline-block; margin-top: 6px; color: var(--primary); }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lfloor { background: linear-gradient(#2a2623 0 74%, #221f1c 74%); } }
+      :root[data-theme="dark"] .lfloor { background: linear-gradient(#2a2623 0 74%, #221f1c 74%); }
+      @media (prefers-reduced-motion: reduce) { .line *, .line *::before, .ldr * { animation: none !important; transition: none !important; } }
     </style>
   </head>
   <body>
@@ -1553,7 +1640,7 @@
       let compareSel = null; // the two runs Metrics compares: ids, "live" is the current run
       const autoSaving = new Set(); // run ids being saved right now
       // Must match board-server.mjs: a server from an older checkout is noticed, not silently 404ing.
-      const BOARD_VERSION = "2026-12-08.auto";
+      const BOARD_VERSION = "2026-12-08.line";
       let serverStale = null; // why the timing can't be trusted, or null
       let factory = null; // the board's factory: { auto, off, running, watchers }, null where there's none
       // Every run, oldest first. An older timing.json had a single `run`.
@@ -1767,6 +1854,7 @@
           else if (ok(end)) {
             out.state = "done";
             out.took = Math.max(0, end - prev);
+            out.start = prev;
             prev = end;
           }
           out.from = prev;
@@ -1944,7 +2032,9 @@
         }
       })();
 
+      let runsShown = 1;
       function renderPipelines(rs) {
+        runsShown = rs.length;
         const box = document.getElementById("pipelines");
         if (!box) return;
         box.hidden = !rs.length;
@@ -1977,27 +2067,10 @@
         const head = el("summary");
         head.appendChild(h);
         pipe.appendChild(head);
-        const steps = el("div", "steps");
-        steps.appendChild(step("Run", "Brief", "done", "started " + clock(r.start), 100));
-        r.stages.forEach((s) => {
-          if (s.human) {
-            const text = s.state === "now" ? "waiting · " + mins(s.took)
-              : s.state === "done" ? (s.final ? "accepted · " : "waited ") + mins(s.took)
-              : s.state === "skipped" ? "not in this run" : "you";
-            return steps.appendChild(step(s.group, s.label, "human " + (s.state === "pending" ? "" : s.state), text,
-              s.state === "done" ? 100 : s.state === "now" ? Math.min(100, (s.took / s.eta) * 100) : 0));
-          }
-          if (s.state === "skipped") return steps.appendChild(step(s.group, s.label, "skipped", "not in this run", 0));
-          if (s.state === "done") return steps.appendChild(step(s.group, s.label, "done", mins(s.took) + " · ETA " + mins(s.eta).replace(" min", ""), 100));
-          if (s.state === "now") {
-            const over = s.took > s.eta;
-            return steps.appendChild(step(s.group, s.label, "now",
-              over ? mins(s.took) + " · " + mins(s.took - s.eta) + " over" : mins(s.took).replace(" min", "") + " of ~" + mins(s.eta),
-              (s.took / s.eta) * 100, over));
-          }
-          steps.appendChild(step(s.group, s.label, "", "ETA ~" + mins(s.eta), 0));
-        });
-        pipe.appendChild(steps);
+        // Folded, the title row shows where the run is: one coloured segment per step.
+        const mini = el("span", "lmini");
+        stationsOf(r).forEach((x) => mini.appendChild(el("i", x.state === "done" ? (x.human ? "h" : "d") : x.state === "now" ? "n" : "")));
+        head.appendChild(mini);
         const overall = el("div", "overall");
         overall.appendChild(el("span", null, "Overall"));
         const track = el("div", "track");
@@ -2031,7 +2104,334 @@
           right.appendChild(spin);
         }
         overall.appendChild(right);
-        pipe.appendChild(overall);
+        renderLine(r, pipe);
+        pipe.insertBefore(overall, pipe.querySelector(".ldr"));
+      }
+
+      // ---------------------------------------------------------------- the assembly line (a run's pipeline)
+      // Each step is a station on one line, brief → acceptance; the work rides the belt as a document
+      // stack (discovery) then a story box (after the PO's check). Click a station for its log, past or live.
+      const ICON = { brief: "📥", idea: "💡", prd: "📋", epics: "🧩", stories: "📝", design: "🎨", progress: "🛠️", review: "🔍", qa: "🎬" };
+      const DOES = { idea: "problem, users,<br>the bet", prd: "requirements<br>R1, R2…", epics: "split into<br>epics", stories: "stories and<br>criteria",
+        design: "screens in<br>the app's look", progress: "tests first,<br>then code", review: "fresh eyes<br>vs the design", qa: "a video per<br>criterion" };
+      const DOC_DIR = { idea: "docs/ideas/", prd: "docs/prds/", epics: "docs/epics/", stories: "docs/stories/", design: "docs/designs/" };
+      const SESSION_STAGES = ["idea", "prd", "epics", "stories", "design"];
+      const FACTORY_STAGES = ["progress", "review", "qa"];
+      const lineState = (() => { try { return JSON.parse(localStorage.getItem("board.line") || "{}"); } catch { return {}; } })();
+      const saveLine = () => { try { localStorage.setItem("board.line", JSON.stringify(lineState)); } catch {} };
+      const stateOf = (runId) => (lineState[runId] ??= { sel: null, closed: false });
+      const drawers = new Map(); // run id → the drawer element, kept across redraws (its log, its scroll)
+      const logs = new Map(); // run id + stage → the last step log fetched
+      const itemPos = new Map(); // run id → where the box was, so a handoff slides
+      const escapeHtml = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const mmss = (v) => { const sec = Math.max(0, Math.round(v / 1000)); return Math.floor(sec / 60) + ":" + pad2(sec % 60); };
+      const hms = (t) => { const d = new Date(t); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()); };
+
+      function stationsOf(r) {
+        return [{ id: "brief", label: "Brief", group: "Run", state: "done", took: 0, start: r.start, end: r.start }, ...r.stages];
+      }
+      function docFile(r, id) {
+        const dir = DOC_DIR[id];
+        if (!dir || !timing || !timing.files) return null;
+        const files = Object.keys(timing.files).filter((f) => f.startsWith(dir) && f.endsWith(".md"));
+        const mine = files.filter((f) => r.slug && f.includes(r.slug));
+        const pick = (mine.length ? mine : files).sort((a, b) => toMs(timing.files[a]) - toMs(timing.files[b]));
+        return id === "design" ? pick.find((f) => /design\.md$/.test(f)) || pick[0] || null : pick[0] || null;
+      }
+      // A station's time window: discovery steps from their start to their end; factory steps from the
+      // story's first entry into that status to its last exit (or now).
+      function windowOf(r, s, nowMs) {
+        if (s.id === "brief") return [r.start, r.start];
+        if (s.status) {
+          if (!r.focus) return null;
+          let from = NaN, to = NaN, inside = false;
+          historyOf(r.focus.key).forEach((e) => {
+            const t = toMs(e.at);
+            if (t < r.start - 60000) return;
+            if (e.status === s.status) { if (!ok(from)) from = t; inside = true; }
+            else if (inside) { to = t; inside = false; }
+          });
+          if (!ok(from)) return null;
+          return [from, inside ? nowMs : to];
+        }
+        if (s.state === "done") return [s.start, s.start + s.took];
+        if (s.state === "now") return [s.from, nowMs];
+        return null;
+      }
+      function screenOf(r, s, live) {
+        if (s.id === "brief") return escapeHtml(r.slug || r.run.name) + "<br>started " + clock(r.start);
+        if (s.id === "check") return "👤<br>" + (s.state === "done" ? "approved " + escapeHtml(r.focus ? r.focus.key : "") : s.state === "now" ? "waiting for you" : "you");
+        if (s.id === "accept") return "👤<br>" + (r.accepted ? "accepted" : s.state === "now" ? "waiting for you" : "you, with<br>the videos");
+        if (s.id === "ready") return "";
+        if (s.state === "now") return live && live.last ? '<span class="lv">' + escapeHtml(live.last.text).slice(0, 70) + "</span>" : '<span class="lv">working…</span>';
+        if (s.state === "done") {
+          const f = docFile(r, s.id);
+          return "✓ " + (f ? escapeHtml(f.split("/").pop().replace(/\.md$/, "")) : "done") + "<br>" + mins(s.took);
+        }
+        if (s.state === "skipped") return "not in<br>this run";
+        return (DOES[s.id] || "") + "<br>ETA ~" + mins(s.eta);
+      }
+      function labelText(r, s) {
+        if (s.id === "brief") return ["started " + clock(r.start), false];
+        if (s.human) {
+          return [s.state === "now" ? "waiting · " + mins(s.took)
+            : s.state === "done" ? (s.final ? "accepted · " : "waited ") + mins(s.took)
+            : s.state === "skipped" ? "not in this run" : "you", false];
+        }
+        if (s.state === "skipped") return ["not in this run", false];
+        if (s.state === "done") return [mins(s.took) + " · ETA " + mins(s.eta).replace(" min", ""), s.took > s.eta * 1.25];
+        if (s.state === "now") {
+          const over = s.took > s.eta;
+          return [over ? mins(s.took) + " · " + mins(s.took - s.eta) + " over" : mins(s.took).replace(" min", "") + " of ~" + mins(s.eta), over];
+        }
+        return ["ETA ~" + mins(s.eta), false];
+      }
+      function barOf(s) {
+        if (s.id === "brief" || s.state === "done") return 100;
+        if (s.state === "now") return Math.min(100, (s.took / (s.eta || 1)) * 100);
+        return 0;
+      }
+      function renderLine(r, pipe) {
+        const nowMs = Date.now();
+        // With two runs on screen, a run's log starts folded (one line), so both lines fit.
+        if (!(r.run.id in lineState)) stateOf(r.run.id).closed = (runsShown > 1);
+        const st = stateOf(r.run.id);
+        const all = stationsOf(r);
+        const nowStation = all.find((s) => s.state === "now") || null;
+        const selId = st.sel || (nowStation ? nowStation.id : r.finished ? "accept" : "brief");
+        const live = nowStation ? logs.get(r.run.id + ":" + nowStation.id) : null;
+        const line = el("div", "line");
+        line.style.setProperty("--sync1", -(nowMs % 1000) + "ms");
+        line.style.setProperty("--sync2", -(nowMs % 1200) + "ms");
+        // Group brackets above the machines.
+        const groups = el("div", "lgrid lgroups");
+        let i = 0;
+        while (i < all.length) {
+          const g = all[i].group;
+          let n = 1;
+          while (i + n < all.length && all[i + n].group === g && !all[i + n].human === !all[i].human) n++;
+          const b = el("div", "lgrp" + (all[i].human ? " human" : ""), g === "PO" ? "PO · a person" : g);
+          b.style.gridColumn = "span " + n;
+          groups.appendChild(b);
+          i += n;
+        }
+        line.appendChild(groups);
+        const floor = el("div", "lfloor");
+        floor.appendChild(el("div", "lbelt"));
+        const mrow = el("div", "lgrid lmrow");
+        const labs = el("div", "lgrid llabs");
+        all.forEach((s) => {
+          const cls = "ls " + (s.state || "") + (s.human ? " human" : "") + (s.id === "ready" ? " hop" : "") + (s.id === selId ? " sel" : "");
+          const m = el("div", cls);
+          m.dataset.stage = s.id;
+          m.innerHTML = '<div class="lm" role="button" tabindex="0" aria-label="' + escapeHtml(s.label) + ': open its log"><span class="lamp"></span><div class="scr">' +
+            screenOf(r, s, live) + '</div><div class="lic">' + (ICON[s.id] || "") + '</div><div class="larm"></div></div>';
+          if (s.id === "ready" && r.epic) {
+            const waiting = (currentData && currentData.items ? currentData.items : []).filter((x) => x.parent === r.epic.key && columnOf(x) === READY);
+            waiting.slice(0, 3).forEach((x, k) => {
+              const wb = el("div", "lwait", x.key);
+              wb.style.top = 18 + k * 20 + "px";
+              m.querySelector(".lm").appendChild(wb);
+            });
+          }
+          mrow.appendChild(m);
+          const [t, over] = labelText(r, s);
+          const l = el("div", cls + " llab");
+          l.dataset.stage = s.id;
+          l.innerHTML = '<div class="n">' + escapeHtml(s.label) + '</div><div class="t' + (over ? " over" : "") + '">' + escapeHtml(t) +
+            '</div><div class="bar"><i style="width:' + barOf(s) + '%"></i></div>';
+          labs.appendChild(l);
+        });
+        floor.appendChild(mrow);
+        // The work on the belt: a document stack until the PO's check, then the story's box.
+        const at = r.accepted ? all.length - 1 : nowStation ? all.indexOf(nowStation) : r.finished ? all.length - 1 : 0;
+        const box = all.findIndex((s) => s.id === "check");
+        const kind = at > box || (at === box && all[box].state === "done") ? "box" : "doc";
+        const item = el("div", "litem " + kind);
+        item.innerHTML = kind === "doc" ? "<i></i><i></i><i></i>" : escapeHtml(r.focus ? r.focus.key : "");
+        const left = (k) => "calc(" + ((k + 0.5) / all.length) * 100 + "% - " + (kind === "doc" ? 13 : 21) + "px)";
+        const prevAt = itemPos.get(r.run.id);
+        item.style.left = left(ok(prevAt) ? prevAt : at);
+        if (ok(prevAt) && prevAt !== at) requestAnimationFrame(() => requestAnimationFrame(() => (item.style.left = left(at))));
+        itemPos.set(r.run.id, at);
+        floor.appendChild(item);
+        line.appendChild(floor);
+        line.appendChild(labs);
+        line.addEventListener("click", (e) => {
+          const hit = e.target.closest("[data-stage]");
+          if (!hit) return;
+          const id = hit.dataset.stage;
+          st.sel = nowStation && id === nowStation.id ? null : id; // the running step: follow it
+          st.closed = false;
+          saveLine();
+          updateTiming();
+        });
+        line.addEventListener("keydown", (e) => {
+          if ((e.key === "Enter" || e.key === " ") && e.target.closest(".lm")) { e.preventDefault(); e.target.click(); }
+        });
+        const wrap = el("div", "lwrap");
+        wrap.appendChild(line);
+        pipe.appendChild(wrap);
+        pipe.appendChild(drawerFor(r, all.find((s) => s.id === selId) || all[0], nowMs));
+      }
+
+      // ---------------------------------------------------------------- the drawer: one station's log
+      function drawerFor(r, s, nowMs) {
+        let d = drawers.get(r.run.id);
+        if (!d) {
+          d = el("div", "ldr");
+          d.innerHTML = '<div class="ldh" role="button" tabindex="0"><span class="tog"></span><b class="ttl"></b><span class="chip"></span>' +
+            '<span class="peek"></span><span class="meta"></span></div><div class="ldb"><div class="lsteps"></div><div class="llog" tabindex="0"></div><div class="lside"></div></div>';
+          const head = d.querySelector(".ldh");
+          const toggle = () => { const st = stateOf(r.run.id); st.closed = !st.closed; saveLine(); updateTiming(); };
+          head.addEventListener("click", toggle);
+          head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+          drawers.set(r.run.id, d);
+        }
+        const st = stateOf(r.run.id);
+        d.classList.toggle("closed", !!st.closed);
+        d.dataset.stage = s.id;
+        d.querySelector(".tog").textContent = st.closed ? "▸" : "▾";
+        const keyPart = s.status && r.focus ? " · " + r.focus.key : "";
+        d.querySelector(".ttl").textContent = (ICON[s.id] ? ICON[s.id] + " " : s.human ? "👤 " : "") + s.label + keyPart;
+        const chip = d.querySelector(".chip");
+        chip.className = "chip " + (s.state === "now" ? "live" : s.state === "done" ? "past" : "");
+        const win = windowOf(r, s, nowMs);
+        chip.textContent = s.state === "now" ? "live" : s.state === "done" ? (win ? "finished " + clock(win[1]) : "done") : s.state === "skipped" ? "not in this run" : "not started";
+        const [t] = labelText(r, s);
+        const lg = logs.get(r.run.id + ":" + s.id);
+        const meta = [t];
+        if (lg && lg.count) meta.push(lg.count + " events");
+        const stats = s.status && r.storyRows ? r.storyRows.find((x) => r.focus && x.key === r.focus.key) : null;
+        if (stats && s.id === "progress") {
+          if (stats.turns) meta.push(stats.turns + " turns");
+          if (stats.costUsd) meta.push("$" + stats.costUsd.toFixed(2));
+          if (stats.refusals) meta.push(stats.refusals + " refused");
+        }
+        d.querySelector(".meta").textContent = meta.join(" · ");
+        d.querySelector(".peek").textContent = lg && lg.last ? clock(lg.last.at) + "  " + lg.last.text : t;
+        fillDrawer(d, r, s, lg, nowMs);
+        return d;
+      }
+      function fillDrawer(d, r, s, lg, nowMs) {
+        const steps = d.querySelector(".lsteps"), log = d.querySelector(".llog"), side = d.querySelector(".lside");
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+        // Human steps and the queue: the board's own record (moves and comments), not a session.
+        if (s.human || s.id === "ready" || s.id === "brief") {
+          steps.innerHTML = "";
+          const rows = [];
+          if (s.id === "brief") rows.push([r.start, "Run started: " + r.run.name]);
+          const win = windowOf(r, s, nowMs);
+          if (r.focus && win) {
+            historyOf(r.focus.key).forEach((e) => {
+              const t = toMs(e.at);
+              if (t >= win[0] - 1000 && t <= win[1] + 1000) rows.push([t, r.focus.key + " → " + e.status + (e.by ? " (" + e.by + ")" : "")]);
+            });
+            const item = (currentData && currentData.items || []).find((x) => x.key === r.focus.key);
+            ((item && item.comments) || []).forEach((c) => {
+              const t = Date.parse(c.created);
+              if (t >= win[0] - 1000 && t <= win[1] + 1000) rows.push([t, (c.author || "") + ": " + c.body]);
+            });
+          }
+          log.innerHTML = rows.length ? rows.sort((a, b) => a[0] - b[0]).map(([t, x]) => '<div><span class="n">' + hms(t) + "</span>" + escapeHtml(x) + "</div>").join("")
+            : '<div class="dim">' + (s.id === "check" ? "Approve a story by dragging it to Ready for Dev, as the PO." : s.id === "accept" ? "Accept by dragging the story to Done, or send it back to Ready for Dev with a reason." : "Nothing yet.") + "</div>";
+          side.innerHTML = s.human ? '<h4>Waiting for a person</h4><div class="dim">' + (s.state === "now" ? "Waiting " + mins(s.took) + "." : s.state === "done" ? "Took " + mins(s.took) + "." : "Not yet.") + "</div>" : "";
+          return;
+        }
+        // Steps: the skill's own task list, and the agents it called.
+        let sh = "";
+        if (lg && lg.todos && lg.todos.length) {
+          sh += lg.todos.map((t) => '<div class="' + (t.status === "in_progress" ? "cur" : "") + '"><span class="mk ' + t.status + '"></span>' + escapeHtml(t.text) + "</div>").join("");
+        }
+        if (lg && lg.agents && lg.agents.length) {
+          sh += lg.agents.map((a) => '<div class="sub"><span>↳ agent ' + escapeHtml(a.type) + "</span><span>" + (a.end ? mmss(a.end - a.at) : "…") + "</span></div>").join("");
+        }
+        steps.innerHTML = sh || '<div class="dim">' + (lg ? "No step list for this step." : s.state === "pending" ? "Not started." : "Loading…") + "</div>";
+        // The log.
+        if (lg && lg.events) {
+          log.innerHTML = lg.events.length ? lg.events.map((e) => {
+            const tm = '<span class="n">' + hms(e.at) + "</span>";
+            const sub = e.agent ? '<span class="ag">↳ </span>' : "";
+            if (e.kind === "tool") return "<div>" + tm + sub + '<span class="tl">⏺ </span>' + escapeHtml(e.text) + "</div>";
+            if (e.kind === "text") return "<div>" + tm + sub + '<span class="cl">' + escapeHtml(e.text) + "</span></div>";
+            if (e.tests && e.tests.length) return e.tests.map((x) => "<div>" + tm + '<span class="' + (x.pass ? "g" : "x") + '">  ' + (x.pass ? "✓ " : "✗ ") + escapeHtml(x.text) + "</span></div>").join("");
+            return "<div>" + tm + sub + '<span class="x">  ✗ ' + escapeHtml(e.text) + "</span></div>";
+          }).join("") + (s.state === "now" ? '<div class="cursor">▌</div>' : "")
+            : '<div class="dim">' + (s.state === "pending" ? "This step hasn't started." : SESSION_STAGES.includes(s.id) ? "No session log for this step. The run-clock hook sends your session to the board on your next prompt." : "No factory log for this step.") + "</div>";
+        } else if (!lg) log.innerHTML = '<div class="dim">' + (s.state === "pending" ? "This step hasn't started." : "Loading…") + "</div>";
+        if (atBottom || s.state === "now") log.scrollTop = log.scrollHeight;
+        // The side panel: what the step produced, or the criteria.
+        if (FACTORY_STAGES.includes(s.id) && r.focus) {
+          const item = (currentData && currentData.items || []).find((x) => x.key === r.focus.key);
+          const crit = item && Array.isArray(item.acceptanceCriteria) ? item.acceptanceCriteria : [];
+          const tests = (lg && lg.tests) || {};
+          let h = "<h4>Acceptance criteria</h4>";
+          h += crit.length ? crit.map((c, k) => {
+            const t = tests[String(k + 1)];
+            return "<div><span>AC" + (k + 1) + " " + escapeHtml(String(c)).slice(0, 60) + "</span>" + (t ? '<span class="' + (t.pass ? "g" : "x") + '">' + (t.pass ? "✓" : "✗") + "</span>" : '<span class="dim">–</span>') + "</div>";
+          }).join("") : '<div class="dim">No criteria on the ticket.</div>';
+          if (lg && lg.files && lg.files.length) h += "<h4>Files changed (" + lg.files.length + ")</h4>" + lg.files.slice(0, 8).map((f) => '<div class="file">' + escapeHtml(f.replace(/^src\/frontend\/src\//, "")) + "</div>").join("");
+          side.innerHTML = h;
+        } else if (SESSION_STAGES.includes(s.id)) {
+          const o = lg && lg.outline;
+          let h = "<h4>" + (s.state === "now" ? "So far" : "What it produced") + "</h4>";
+          if (o) {
+            const rng = (a, p) => (a && a.length ? p + a[0] + (a.length > 1 ? "–" + p + a[a.length - 1] : "") : "");
+            if (o.R && o.R.length) h += "<div><span>Must Have</span><span>" + rng(o.R, "R") + "</span></div>";
+            if (o.N && o.N.length) h += "<div><span>Nice to Have</span><span>" + rng(o.N, "N") + "</span></div>";
+            if (o.NF && o.NF.length) h += "<div><span>Non-functional</span><span>" + rng(o.NF, "NF") + "</span></div>";
+            if ((s.id === "epics" || s.id === "stories") && o.keys.length) h += "<div><span>Work items</span><span>" + o.keys.length + "</span></div>";
+            h += o.headings.slice(0, 7).map((x) => '<div><span class="hd">' + escapeHtml(x) + "</span></div>").join("");
+            h += '<a href="/' + escapeHtml(o.file) + '" target="_blank" rel="noopener">Open ' + escapeHtml(o.file) + " ›</a>";
+          } else h += '<div class="dim">' + (s.state === "pending" ? "Nothing yet." : "No file yet.") + "</div>";
+          side.innerHTML = h;
+        } else side.innerHTML = "";
+      }
+
+      // The logs: the step each open drawer shows, and each running step (its machine's screen).
+      let logBusy = false;
+      async function refreshLogs(rs) {
+        if (logBusy || !serverOnline) return;
+        logBusy = true;
+        try {
+          const nowMs = Date.now();
+          const jobs = [];
+          rs.forEach((r) => {
+            if (foldedRuns.has(r.run.id)) return;
+            const all = stationsOf(r);
+            const st = stateOf(r.run.id);
+            const nowStation = all.find((s) => s.state === "now");
+            const sel = all.find((s) => s.id === (st.sel || (nowStation && nowStation.id))) || null;
+            [sel, nowStation].forEach((s) => {
+              if (!s || !(SESSION_STAGES.includes(s.id) || FACTORY_STAGES.includes(s.id))) return;
+              const k = r.run.id + ":" + s.id;
+              const have = logs.get(k);
+              if (have && s.state === "done" && have.final) return; // a finished step's log doesn't change
+              const win = windowOf(r, s, nowMs);
+              if (!win) return;
+              const q = new URLSearchParams({ source: FACTORY_STAGES.includes(s.id) ? "factory" : "session", from: String(win[0] - 2000), to: String(win[1] + 2000) });
+              if (r.focus) q.set("key", r.focus.key);
+              const f = docFile(r, s.id);
+              if (f) q.set("file", f);
+              if (!jobs.some((j) => j.k === k)) jobs.push({ k, url: "/api/steplog?" + q, final: s.state === "done" });
+            });
+          });
+          let changed = false;
+          await Promise.all(jobs.map(async (j) => {
+            try {
+              const res = await fetch(j.url, { cache: "no-store" });
+              if (!res.ok) return;
+              const body = await res.json();
+              body.final = j.final;
+              const old = logs.get(j.k);
+              if (!old || old.count !== body.count || !old.outline !== !body.outline) changed = true;
+              logs.set(j.k, body);
+            } catch {}
+          }));
+          if (changed) updateTiming();
+        } finally {
+          logBusy = false;
+        }
       }
 
       // ---------------------------------------------------------------- a story card's line, and its timeline
@@ -2359,6 +2759,7 @@
           return;
         }
         renderPipelines(shown);
+        refreshLogs(shown);
         document.querySelectorAll(".tk[data-timing-key]").forEach((box) => {
           if (serverOnline && timing) fillCardTiming(box, nowMs);
           else box.replaceChildren();

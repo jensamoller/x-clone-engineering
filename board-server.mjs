@@ -62,6 +62,14 @@
  *        while it keeps reporting in (every few seconds).
  *   GET  /api/timing also returns `factory`: { auto, off, running: {key, pid, started, log}, watchers }.
  *
+ * Step logs (what the board's assembly line shows when you click a station):
+ *   POST /api/sessions                       { id, path } → a Claude Code session's transcript (the run-clock
+ *        hook sends it on every prompt), read for the discovery and design steps
+ *   GET  /api/steplog?source=session|factory&key=XC-n&from=<ms>&to=<ms>&file=docs/...  → one step's log:
+ *        { events, todos, agents, files, tests, outline }. factory: the events factory.mjs saved for that
+ *        story (docs/tracker/factory-logs/<KEY>-*.events.jsonl); session: the registered transcripts. Only
+ *        events between from and to. file: a discovery file whose headings and requirement IDs to list.
+ *
  * Every write re-reads docs/tracker/board-data.js, applies one change and atomically replaces the
  * file, one write at a time — so humans on the board and AI tools never overwrite each other.
  * Plain Node, no dependencies.
@@ -75,7 +83,7 @@ import { fileURLToPath } from "node:url"
 
 // Bump when the API changes. The board page and the run-clock hook compare it with what they expect,
 // so a server left running from an older checkout is noticed instead of silently 404ing.
-const BOARD_VERSION = "2026-12-08.auto"
+const BOARD_VERSION = "2026-12-08.line"
 
 const args = process.argv.slice(2)
 const argValue = (name) => {
@@ -598,6 +606,20 @@ async function handle(req, res, port) {
   if (req.method === "GET" && route === "/api/timing") {
     return send(res, 200, { now: isoNow(), version: BOARD_VERSION, timing: await reconcile(), factory: factoryState() })
   }
+  if (req.method === "GET" && route === "/api/steplog") return send(res, 200, await stepLog(url.searchParams))
+  if (req.method === "POST" && route === "/api/sessions") {
+    const body = await readJson(req)
+    const id = text(body.id, "id", 80, true)
+    const file = text(body.path, "path", 1000, true)
+    if (!file.endsWith(".jsonl") || !path.isAbsolute(file)) throw new HttpError(400, "path must be an absolute .jsonl transcript")
+    await updateTiming((t) => {
+      t.sessions = Array.isArray(t.sessions) ? t.sessions : []
+      if (t.sessions.some((x) => x.id === id)) return false
+      t.sessions.push({ id, path: file, seen: isoNow() })
+      t.sessions = t.sessions.slice(-30)
+    })
+    return send(res, 200, { ok: true })
+  }
   if (req.method === "POST" && route === "/api/watchers") {
     const body = await readJson(req)
     const epic = text(body.epic, "epic", 40)
@@ -861,6 +883,188 @@ async function handle(req, res, port) {
 
   if (req.method === "GET") return serveStatic(res, route)
   throw new HttpError(404, "Not found")
+}
+
+// ---------------------------------------------------------------- step logs, for the assembly line
+// Every event of a session transcript or a factory run, read once and then only what was appended.
+const eventCache = new Map() // file → { size, events, partial, tasks }
+const LOGS_DIR = path.join(ROOT, "docs", "tracker", "factory-logs")
+const one = (v, n = 140) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n)
+function describeTool(name, input = {}) {
+  if (name === "Bash") return "$ " + one(input.command, 160)
+  if (["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name)) return name + " " + path.relative(ROOT, String(input.file_path || input.notebook_path || "")) 
+  if (name === "Grep" || name === "Glob") return name + " " + one(input.pattern, 80) + (input.path ? " in " + path.relative(ROOT, String(input.path)) : "")
+  if (name === "Skill") return "/" + (input.skill || input.command || "") + " " + one(input.args, 80)
+  if (name === "Agent" || name === "Task") return "agent " + (input.subagent_type || "") + ": " + one(input.description, 90)
+  if (name === "TodoWrite" || name === "TaskCreate" || name === "TaskUpdate") return "task list"
+  if (name.startsWith("mcp__board__")) {
+    const tool = name.replace("mcp__board__", "")
+    if (tool === "move_ticket") return "board: " + input.key + " → " + input.status
+    if (tool === "add_comment") return "board: comment on " + input.key + ": " + one(input.body, 80)
+    return "board: " + tool + " " + (input.key || "")
+  }
+  return name + " " + one(JSON.stringify(input), 90)
+}
+// One transcript or stream line → zero or more events { at, agent, kind, tool, text, id, input }.
+function toEvents(at, msg, agent) {
+  const out = []
+  const content = msg && msg.message && msg.message.content
+  if (!Array.isArray(content)) return out
+  for (const b of content) {
+    if (msg.type === "assistant" && b.type === "text" && b.text && b.text.trim()) out.push({ at, agent, kind: "text", text: one(b.text, 600) })
+    if (msg.type === "assistant" && b.type === "tool_use") {
+      const ev = { at, agent, kind: "tool", tool: b.name, text: describeTool(b.name, b.input || {}), id: b.id }
+      if (/^(TodoWrite|TaskCreate|TaskUpdate|Agent|Task|Edit|Write|MultiEdit)$/.test(b.name)) ev.input = b.input
+      out.push(ev)
+    }
+    if (msg.type === "user" && b.type === "tool_result") {
+      const text = Array.isArray(b.content) ? b.content.map((c) => c.text || "").join("\n") : String(b.content ?? "")
+      // Playwright's list reporter: "✓  3 [verify] › e2e/xc-31.spec.ts:20:3 › AC2: …" / "✘ …"
+      const tests = []
+      for (const line of text.split("\n")) {
+        const m = line.match(/([✓✘×])\s+\d+\s.*?›\s*(AC(\d+)[^(]*)/)
+        if (m) tests.push({ ac: m[3], pass: m[1] === "✓", text: one(m[2], 120) })
+      }
+      out.push({ at, agent, kind: "result", id: b.tool_use_id, error: !!b.is_error, text: one(text, 300), tests })
+    }
+  }
+  return out
+}
+async function eventsOf(file, factory) {
+  let st
+  try {
+    st = await fsp.stat(file)
+  } catch {
+    return []
+  }
+  let c = eventCache.get(file)
+  if (!c || st.size < c.size) c = { size: 0, events: [], partial: "" }
+  if (st.size > c.size) {
+    const fh = await fsp.open(file, "r")
+    const buf = Buffer.alloc(st.size - c.size)
+    await fh.read(buf, 0, buf.length, c.size)
+    await fh.close()
+    const lines = (c.partial + buf.toString("utf8")).split("\n")
+    c.partial = lines.pop()
+    const sub = /[\\/]subagents[\\/]/.test(file)
+    for (const line of lines) {
+      let row
+      try {
+        row = JSON.parse(line)
+      } catch {
+        continue
+      }
+      if (factory) {
+        const at = Date.parse(row.at)
+        c.events.push(...toEvents(at, row.ev, row.ev && row.ev.parent_tool_use_id ? "sub" : null))
+      } else {
+        const at = Date.parse(row.timestamp)
+        if (!Number.isFinite(at)) continue
+        c.events.push(...toEvents(at, row, sub || row.isSidechain ? "sub" : null))
+      }
+    }
+    c.size = st.size
+    eventCache.set(file, c)
+  }
+  return c.events
+}
+async function sessionFiles(timing) {
+  const files = []
+  for (const s of timing.sessions || []) {
+    files.push(s.path)
+    // Newer Claude Code keeps each subagent's transcript next to the session's.
+    try {
+      const dir = s.path.replace(/\.jsonl$/, "") + "/subagents"
+      for (const f of await fsp.readdir(dir)) if (f.endsWith(".jsonl")) files.push(path.join(dir, f))
+    } catch {}
+  }
+  return files
+}
+// A discovery file's outline: its headings and the requirement IDs it defines.
+async function outlineOf(rel) {
+  if (!rel || rel.includes("..") || !/^docs\/[\w./-]+\.md$/.test(rel)) return null
+  let text
+  try {
+    text = await fsp.readFile(path.join(ROOT, rel), "utf8")
+  } catch {
+    return null
+  }
+  const headings = [...text.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => one(m[1], 80)).slice(0, 40)
+  const ids = {}
+  for (const m of text.matchAll(/\b(NF|R|N)(\d+)\b/g)) (ids[m[1]] ??= new Set()).add(Number(m[2]))
+  const range = (set) => (set ? [...set].sort((a, b) => a - b) : [])
+  const keys = [...new Set([...text.matchAll(/\bXC-\d+\b/g)].map((m) => m[0]))]
+  return { file: rel, headings, R: range(ids.R), N: range(ids.N), NF: range(ids.NF), keys, criteria: (text.match(/^\s*-\s*\[?\s*\]?\s*AC\d+|^\s*\d+\.\s/gm) || []).length }
+}
+async function stepLog(q) {
+  const from = Number(q.get("from")) || 0
+  const to = Number(q.get("to")) || Date.now()
+  const source = q.get("source")
+  const key = q.get("key")
+  let all = []
+  if (source === "factory" && key && /^[A-Za-z][A-Za-z0-9]*-\d+$/.test(key)) {
+    let names = []
+    try {
+      names = (await fsp.readdir(LOGS_DIR)).filter((f) => f.startsWith(key + "-") && f.endsWith(".events.jsonl"))
+    } catch {}
+    for (const f of names.sort()) all.push(...(await eventsOf(path.join(LOGS_DIR, f), true)))
+  } else if (source === "session") {
+    for (const f of await sessionFiles(await readTiming())) all.push(...(await eventsOf(f, false)))
+  }
+  const events = all.filter((e) => e.at >= from && e.at <= to).sort((a, b) => a.at - b.at)
+  // The step's own to-do list: the last TodoWrite, or the TaskCreate/TaskUpdate calls.
+  let todos = []
+  const tasks = new Map()
+  const agents = []
+  const files = new Set()
+  const tests = {}
+  const byId = new Map()
+  for (const e of events) {
+    if (e.kind === "tool") {
+      byId.set(e.id, e)
+      if (e.tool === "TodoWrite" && e.input && Array.isArray(e.input.todos)) {
+        todos = e.input.todos.map((t) => ({ text: one(t.content || t.activeForm, 90), status: t.status }))
+      } else if (e.tool === "TaskCreate" && e.input) {
+        tasks.set(String(tasks.size + 1), { text: one(e.input.subject || e.input.description, 90), status: "pending" })
+      } else if (e.tool === "TaskUpdate" && e.input && tasks.has(String(e.input.taskId))) {
+        const t = tasks.get(String(e.input.taskId))
+        if (e.input.status) t.status = e.input.status
+        if (e.input.subject) t.text = one(e.input.subject, 90)
+      } else if ((e.tool === "Agent" || e.tool === "Task") && e.input) {
+        agents.push({ id: e.id, type: e.input.subagent_type || "agent", text: one(e.input.description, 90), at: e.at, end: null })
+      } else if (/^(Edit|Write|MultiEdit)$/.test(e.tool) && e.input && e.input.file_path) {
+        files.add(path.relative(ROOT, String(e.input.file_path)))
+      }
+    }
+    if (e.kind === "result") {
+      const a = agents.find((x) => x.id === e.id)
+      if (a) a.end = e.at
+      for (const t of e.tests || []) tests[t.ac] = { pass: t.pass, at: e.at, text: t.text }
+      const call = byId.get(e.id)
+      if (call && call.tool === "TaskCreate") {
+        const m = e.text.match(/#(\d+)/)
+        if (m && !tasks.has(m[1])) {
+          const last = [...tasks.entries()].pop()
+          if (last) {
+            tasks.delete(last[0])
+            tasks.set(m[1], last[1])
+          }
+        }
+      }
+    }
+  }
+  if (!todos.length) todos = [...tasks.values()]
+  const shown = events
+    .filter((e) => e.kind !== "result" || e.error || (e.tests && e.tests.length))
+    .filter((e) => !(e.kind === "tool" && /^(TodoWrite|TaskCreate|TaskUpdate)$/.test(e.tool)))
+    .slice(-Number(q.get("limit") || 400))
+    .map(({ input, ...e }) => e)
+  const last = [...events].reverse().find((e) => e.kind === "tool" || e.kind === "text")
+  return {
+    from, to, count: events.length, events: shown, todos, agents, files: [...files], tests,
+    last: last ? { at: last.at, kind: last.kind, text: last.text } : null,
+    outline: await outlineOf(q.get("file")),
+  }
 }
 
 // ---------------------------------------------------------------- the factory, started by the board
