@@ -1,0 +1,82 @@
+import { mutationOptions, type InfiniteData } from "@tanstack/react-query"
+
+import { IMAGE_REJECTED_MESSAGE } from "@/lib/tweet-draft"
+import type { TimelinePage, Tweet } from "@/queries/timeline"
+
+export interface NewTweet {
+  content: string
+  image: File | null
+}
+
+const POST_FAILED_MESSAGE = "Your tweet could not be posted. Try again."
+
+/** A failed post, with a message that can be shown to the person as it is. */
+export class PostTweetError extends Error {}
+
+async function uploadImage(image: File): Promise<string> {
+  const body = new FormData()
+  body.append("files", image)
+  const response = await fetch("/api/upload", { method: "POST", body, credentials: "include" })
+
+  // 400: not a supported image, or over the size limit. 413: far too large to even be read.
+  if (response.status === 400 || response.status === 413) {
+    throw new PostTweetError(IMAGE_REJECTED_MESSAGE)
+  }
+  if (!response.ok) throw new PostTweetError(POST_FAILED_MESSAGE)
+
+  const { keys } = (await response.json()) as { keys: string[] }
+  return keys[0]
+}
+
+async function postTweet({ content, image }: NewTweet): Promise<Tweet> {
+  try {
+    const mediaKeys = image ? [await uploadImage(image)] : []
+    const response = await fetch("/api/tweets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: content.trim(), mediaKeys }),
+      credentials: "include",
+    })
+
+    if (!response.ok) throw new PostTweetError(POST_FAILED_MESSAGE)
+
+    return (await response.json()) as Tweet
+  } catch (error) {
+    // Anything else is the network: the same plain message.
+    throw error instanceof PostTweetError ? error : new PostTweetError(POST_FAILED_MESSAGE)
+  }
+}
+
+export const postTweetMutationOptions = mutationOptions({
+  mutationKey: ["tweets", "post"] as const,
+  mutationFn: postTweet,
+})
+
+// The timeline as React Query caches it. These three keep a new tweet at the top while it is
+// being posted: put it there at once, then swap in the API's tweet, or take it away again.
+type Timeline = InfiniteData<TimelinePage, unknown>
+
+export function addTweetAtTop(timeline: Timeline, tweet: Tweet): Timeline {
+  const [first, ...rest] = timeline.pages
+  return { ...timeline, pages: [{ ...first, items: [tweet, ...first.items] }, ...rest] }
+}
+
+export function replaceTweet(timeline: Timeline, id: string, tweet: Tweet): Timeline {
+  return {
+    ...timeline,
+    pages: timeline.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => (item.id === id ? tweet : item)),
+    })),
+  }
+}
+
+export function removeTweet(timeline: Timeline, id: string): Timeline {
+  return {
+    ...timeline,
+    pages: timeline.pages.map((page) => ({
+      ...page,
+      items: page.items.filter((item) => item.id !== id),
+    })),
+  }
+}

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useInfiniteQuery } from "@tanstack/react-query"
 
 import { TweetCard } from "@/components/tweet-card"
+import { TweetComposer } from "@/components/tweet-composer"
 import { Button } from "@/components/ui/button"
 import { timelineQueryOptions } from "@/queries/timeline"
 
@@ -14,6 +15,7 @@ function Home() {
   return (
     <div className="flex flex-col gap-2">
       <h1 className="text-2xl font-bold">Home</h1>
+      <TweetComposer />
       <Timeline />
     </div>
   )
