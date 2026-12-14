@@ -50,10 +50,37 @@ describe("TweetCard", () => {
     expect(onToggleLike).toHaveBeenCalledExactlyOnceWith(tweet)
   })
 
-  it("cannot be liked while it is still being posted", () => {
+  it("cannot be liked or retweeted while it is still being posted", () => {
     render(<TweetCard tweet={{ ...tweet, id: "pending-1" }} />)
 
     expect(screen.getByRole("button", { name: "Like 0" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Retweet 0" })).toBeDisabled()
+  })
+
+  it("shows the retweet count on a button that says whether I retweeted the tweet", () => {
+    const { rerender } = render(<TweetCard tweet={{ ...tweet, retweetCount: 2 }} />)
+
+    const button = screen.getByRole("button", { name: "Retweet 2" })
+    expect(button).toHaveAttribute("aria-pressed", "false")
+
+    rerender(<TweetCard tweet={{ ...tweet, retweetCount: 3, retweetedByMe: true }} />)
+    expect(screen.getByRole("button", { name: "Retweet 3" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+  })
+
+  it("hands the tweet to onToggleRetweet when the retweet button is tapped", () => {
+    const onToggleLike = vi.fn()
+    const onToggleRetweet = vi.fn()
+    render(
+      <TweetCard tweet={tweet} onToggleLike={onToggleLike} onToggleRetweet={onToggleRetweet} />
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Retweet 0" }))
+
+    expect(onToggleRetweet).toHaveBeenCalledExactlyOnceWith(tweet)
+    expect(onToggleLike).not.toHaveBeenCalled()
   })
 
   it("shows no image when the tweet has none", () => {

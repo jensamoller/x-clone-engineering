@@ -48,14 +48,17 @@ export function useTweetToggle({ flag, count, mutation, failedMessage }: TweetTo
     while (state.wanted !== state.saved.on) {
       const on = state.wanted
       try {
+        // Run through the mutation cache, not useMutation: one hook serves every tweet on the
+        // timeline, and this loop decides when each tweet's next call may start.
         const total = await queryClient
           .getMutationCache()
           .build(queryClient, mutation)
           .execute({ id, on })
         state.saved = { on, count: total }
       } catch {
+        // Nothing to report if the person has already tapped back to what was saved.
+        if (state.wanted !== state.saved.on) toast.error(failedMessage)
         state.wanted = state.saved.on
-        toast.error(failedMessage)
       }
     }
     states.current.delete(id)

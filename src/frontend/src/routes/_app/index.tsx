@@ -7,7 +7,7 @@ import { TweetComposer } from "@/components/tweet-composer"
 import { Button } from "@/components/ui/button"
 import { useTweetToggle } from "@/hooks/use-tweet-toggle"
 import { timelineQueryOptions } from "@/queries/timeline"
-import { likeMutationOptions } from "@/queries/tweets"
+import { likeMutationOptions, retweetMutationOptions } from "@/queries/tweets"
 
 export const Route = createFileRoute("/_app/")({
   component: Home,
@@ -40,6 +40,12 @@ function Timeline() {
     count: "likeCount",
     mutation: likeMutationOptions,
     failedMessage: "Your like could not be saved. Try again.",
+  })
+  const toggleRetweet = useTweetToggle({
+    flag: "retweetedByMe",
+    count: "retweetCount",
+    mutation: retweetMutationOptions,
+    failedMessage: "Your retweet could not be saved. Try again.",
   })
 
   // Infinite scroll: a sentinel below the last tweet asks for the next page as it nears the
@@ -92,7 +98,12 @@ function Timeline() {
   return (
     <div className="flex flex-col">
       {tweets.map((tweet) => (
-        <TweetCard key={tweet.id} tweet={tweet} onToggleLike={toggleLike} />
+        <TweetCard
+          key={tweet.id}
+          tweet={tweet}
+          onToggleLike={toggleLike}
+          onToggleRetweet={toggleRetweet}
+        />
       ))}
       <div ref={sentinelRef} className="py-6 text-center text-sm text-muted-foreground">
         {isFetchingNextPage ? <p role="status">Loading more tweets…</p> : null}
