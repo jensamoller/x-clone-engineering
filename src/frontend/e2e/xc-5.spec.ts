@@ -100,9 +100,12 @@ test("AC3: used email or invalid details show a clear message, no account create
     await page.getByRole("button", { name: "Sign up" }).click()
   })
   await evidence.step("Each problem gets a clear message, and nothing is sent", async () => {
-    await expect(page.getByText("Enter a valid email")).toBeVisible()
-    await expect(page.getByText("Password must be at least 8 characters")).toBeVisible()
-    await expect(page.getByText("Passwords do not match")).toBeVisible()
+    // Exact matches: the evidence caption is on the page too, and must never satisfy a check.
+    await expect(page.getByText("Enter a valid email", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText("Password must be at least 8 characters", { exact: true })
+    ).toBeVisible()
+    await expect(page.getByText("Passwords do not match", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/sign-up$/)
     expect(signUpCalls).toHaveLength(0)
     expect(await sessionUser(page)).toBeNull()
@@ -112,8 +115,8 @@ test("AC3: used email or invalid details show a clear message, no account create
     await fillSignUp(page, "", "")
     await page.getByRole("button", { name: "Sign up" }).click()
   })
-  await evidence.step("We are told the email is required, and nothing is sent", async () => {
-    await expect(page.getByText("Email is required")).toBeVisible()
+  await evidence.step("The form asks for an email, and nothing is sent", async () => {
+    await expect(page.getByText("Email is required", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/sign-up$/)
     expect(signUpCalls).toHaveLength(0)
   })
