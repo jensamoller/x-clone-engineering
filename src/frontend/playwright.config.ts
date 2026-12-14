@@ -13,6 +13,13 @@ import { defineConfig, devices } from "@playwright/test"
 // HEADLESS=1 hides it (CI, or when you'd rather not have windows popping up).
 const SIZE = { width: 1280, height: 720 }
 
+// Where the visible browser window opens, as "x,y" from the top-left corner of the main
+// display, for example E2E_WINDOW_POSITION=100,60. Set it to keep the window on a screen you
+// aren't working on. Unset, the browser picks the place itself.
+const WINDOW_POSITION = /^-?\d+,-?\d+$/.test(process.env.E2E_WINDOW_POSITION ?? "")
+  ? [`--window-position=${process.env.E2E_WINDOW_POSITION ?? ""}`]
+  : []
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
@@ -29,6 +36,7 @@ export default defineConfig({
     viewport: SIZE,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    launchOptions: { args: WINDOW_POSITION },
   },
   projects: [
     {
@@ -42,7 +50,7 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         viewport: SIZE,
         video: { mode: "on", size: SIZE },
-        launchOptions: { slowMo: 500 },
+        launchOptions: { slowMo: 500, args: WINDOW_POSITION },
       },
     },
   ],
