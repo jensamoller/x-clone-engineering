@@ -1,4 +1,4 @@
-import { mutationOptions, type InfiniteData } from "@tanstack/react-query"
+import { mutationOptions, queryOptions, type InfiniteData } from "@tanstack/react-query"
 
 import { IMAGE_REJECTED_MESSAGE } from "@/lib/tweet-draft"
 import type { TimelinePage, Tweet } from "@/queries/timeline"
@@ -6,9 +6,12 @@ import type { TimelinePage, Tweet } from "@/queries/timeline"
 export interface NewTweet {
   content: string
   image: File | null
+  /** Set for a reply: the tweet on the timeline it answers. */
+  parentTweetId?: string
 }
 
 const POST_FAILED_MESSAGE = "Your tweet could not be posted. Try again."
+const REPLY_FAILED_MESSAGE = "Your reply could not be posted. Try again."
 
 /** A failed post, with a message that can be shown to the person as it is. */
 export class PostTweetError extends Error {}
@@ -29,24 +32,45 @@ async function uploadImage(image: File): Promise<string> {
   return keys[0]
 }
 
-async function postTweet({ content, image }: NewTweet): Promise<Tweet> {
+async function postTweet({ content, image, parentTweetId }: NewTweet): Promise<Tweet> {
+  const failedMessage = parentTweetId ? REPLY_FAILED_MESSAGE : POST_FAILED_MESSAGE
   try {
     const mediaKeys = image ? [await uploadImage(image)] : []
     const response = await fetch("/api/tweets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: content.trim(), mediaKeys }),
+      body: JSON.stringify({ content: content.trim(), mediaKeys, parentTweetId }),
       credentials: "include",
     })
 
-    if (!response.ok) throw new PostTweetError(POST_FAILED_MESSAGE)
+    if (!response.ok) throw new PostTweetError(failedMessage)
 
     return (await response.json()) as Tweet
   } catch (error) {
     // Anything else is the network: the same plain message.
-    throw error instanceof PostTweetError ? error : new PostTweetError(POST_FAILED_MESSAGE)
+    throw error instanceof PostTweetError ? error : new PostTweetError(failedMessage)
   }
 }
+
+async function fetchReplies(tweetId: string): Promise<Tweet[]> {
+  const response = await fetch(`/api/tweets/${encodeURIComponent(tweetId)}/replies`, {
+    credentials: "include",
+  })
+
+  if (!response.ok) {
+    throw new Error(`Could not load the replies (${response.status.toString()})`)
+  }
+
+  const { items } = (await response.json()) as { items: Tweet[] }
+  return items
+}
+
+/** The replies to one tweet, oldest first. */
+export const repliesQueryOptions = (tweetId: string) =>
+  queryOptions({
+    queryKey: ["tweets", tweetId, "replies"] as const,
+    queryFn: () => fetchReplies(tweetId),
+  })
 
 export const postTweetMutationOptions = mutationOptions({
   mutationKey: ["tweets", "post"] as const,

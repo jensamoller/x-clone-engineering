@@ -31,6 +31,15 @@ describe("tweetTextProblem", () => {
   })
 })
 
+describe("tweetTextProblem, for a reply", () => {
+  it("names the reply in its message", () => {
+    expect(tweetTextProblem("a".repeat(TWEET_MAX_LENGTH + 1), "reply")).toBe(
+      "Your reply is too long: 281 of 280 characters."
+    )
+    expect(tweetTextProblem("a".repeat(TWEET_MAX_LENGTH), "reply")).toBeNull()
+  })
+})
+
 describe("imageProblem", () => {
   it("accepts JPEG, PNG, GIF and WebP up to the size limit", () => {
     for (const type of ["image/jpeg", "image/png", "image/gif", "image/webp"]) {

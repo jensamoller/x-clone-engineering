@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react"
-import { FavouriteIcon, RepeatIcon } from "@hugeicons/core-free-icons"
+import { Comment01Icon, FavouriteIcon, RepeatIcon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
 import { formatRelativeTime } from "@/lib/format-relative-time"
@@ -14,16 +14,26 @@ interface TweetCardProps {
   onToggleLike?: (tweet: Tweet) => void
   /** Called when the retweet button is tapped: retweet the tweet, or undo the retweet. */
   onToggleRetweet?: (tweet: Tweet) => void
+  /** Called when the reply button is tapped: open the reply box under the tweet, or close it. */
+  onToggleReply?: (tweet: Tweet) => void
+  /** Whether the reply box under the tweet is open. */
+  replyOpen?: boolean
 }
 
-export function TweetCard({ tweet, onToggleLike, onToggleRetweet }: TweetCardProps) {
+export function TweetCard({
+  tweet,
+  onToggleLike,
+  onToggleRetweet,
+  onToggleReply,
+  replyOpen = false,
+}: TweetCardProps) {
   const { author, content, createdAt, mediaUrls, likedByMe, likeCount } = tweet
-  const { retweetedByMe, retweetCount } = tweet
+  const { retweetedByMe, retweetCount, replyCount } = tweet
 
   return (
     <article
       aria-label={`Tweet by ${author.name}`}
-      className="flex flex-col gap-2 border-b border-border py-4"
+      className="flex flex-col gap-2 pt-4 pb-2"
     >
       <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <span className="font-bold text-foreground">{author.name}</span>
@@ -52,6 +62,18 @@ export function TweetCard({ tweet, onToggleLike, onToggleRetweet }: TweetCardPro
         />
       ))}
       <footer className="-ml-2 flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={replyOpen}
+          disabled={isPendingTweet(tweet)}
+          className="text-muted-foreground tabular-nums"
+          onClick={() => onToggleReply?.(tweet)}
+        >
+          <HugeiconsIcon icon={Comment01Icon} aria-hidden="true" />
+          <span className="sr-only">Reply</span> {replyCount}
+        </Button>
         <Button
           type="button"
           variant="ghost"

@@ -18,10 +18,10 @@ export function tweetLength(text: string): number {
 }
 
 /** The message for a text that is too long, or null when its length is fine. */
-export function tweetTextProblem(text: string): string | null {
+export function tweetTextProblem(text: string, kind: "tweet" | "reply" = "tweet"): string | null {
   const length = tweetLength(text)
   if (length <= TWEET_MAX_LENGTH) return null
-  return `Your tweet is too long: ${length.toString()} of ${TWEET_MAX_LENGTH.toString()} characters.`
+  return `Your ${kind} is too long: ${length.toString()} of ${TWEET_MAX_LENGTH.toString()} characters.`
 }
 
 /** The message for a file that can't be attached, or null when it can. */

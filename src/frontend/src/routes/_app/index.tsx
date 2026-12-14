@@ -1,12 +1,13 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { useInfiniteQuery } from "@tanstack/react-query"
 
 import { TweetCard } from "@/components/tweet-card"
 import { TweetComposer } from "@/components/tweet-composer"
+import { TweetReplies } from "@/components/tweet-replies"
 import { Button } from "@/components/ui/button"
 import { useTweetToggle } from "@/hooks/use-tweet-toggle"
-import { timelineQueryOptions } from "@/queries/timeline"
+import { timelineQueryOptions, type Tweet } from "@/queries/timeline"
 import { likeMutationOptions, retweetMutationOptions } from "@/queries/tweets"
 
 export const Route = createFileRoute("/_app/")({
@@ -98,7 +99,7 @@ function Timeline() {
   return (
     <div className="flex flex-col">
       {tweets.map((tweet) => (
-        <TweetCard
+        <TimelineTweet
           key={tweet.id}
           tweet={tweet}
           onToggleLike={toggleLike}
@@ -117,6 +118,30 @@ function Timeline() {
         ) : null}
         {!hasNextPage ? <p>You have reached the end of the timeline.</p> : null}
       </div>
+    </div>
+  )
+}
+
+interface TimelineTweetProps {
+  tweet: Tweet
+  onToggleLike: (tweet: Tweet) => void
+  onToggleRetweet: (tweet: Tweet) => void
+}
+
+/** One tweet on the timeline, with its replies and its reply box directly under it. */
+function TimelineTweet({ tweet, onToggleLike, onToggleRetweet }: TimelineTweetProps) {
+  const [replyOpen, setReplyOpen] = useState(false)
+
+  return (
+    <div data-tweet-id={tweet.id} className="flex flex-col border-b border-border pb-2">
+      <TweetCard
+        tweet={tweet}
+        onToggleLike={onToggleLike}
+        onToggleRetweet={onToggleRetweet}
+        onToggleReply={() => setReplyOpen((open) => !open)}
+        replyOpen={replyOpen}
+      />
+      <TweetReplies tweet={tweet} formOpen={replyOpen} />
     </div>
   )
 }

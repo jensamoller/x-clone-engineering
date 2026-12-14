@@ -83,6 +83,24 @@ describe("TweetCard", () => {
     expect(onToggleLike).not.toHaveBeenCalled()
   })
 
+  it("shows the reply count on a button that says whether the reply box is open", () => {
+    const onToggleReply = vi.fn()
+    const { rerender } = render(
+      <TweetCard tweet={{ ...tweet, replyCount: 2 }} onToggleReply={onToggleReply} />
+    )
+
+    const button = screen.getByRole("button", { name: "Reply 2" })
+    expect(button).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(button)
+    expect(onToggleReply).toHaveBeenCalledOnce()
+
+    rerender(<TweetCard tweet={{ ...tweet, replyCount: 2 }} replyOpen />)
+    expect(screen.getByRole("button", { name: "Reply 2" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    )
+  })
+
   it("shows no image when the tweet has none", () => {
     render(<TweetCard tweet={tweet} />)
 
