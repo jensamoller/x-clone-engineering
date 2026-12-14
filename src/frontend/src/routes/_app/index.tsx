@@ -1,10 +1,14 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { useInfiniteQuery } from "@tanstack/react-query"
 
 import { TweetCard } from "@/components/tweet-card"
+import { TweetComposer } from "@/components/tweet-composer"
+import { TweetReplies } from "@/components/tweet-replies"
 import { Button } from "@/components/ui/button"
-import { timelineQueryOptions } from "@/queries/timeline"
+import { useTweetToggle } from "@/hooks/use-tweet-toggle"
+import { timelineQueryOptions, type Tweet } from "@/queries/timeline"
+import { likeMutationOptions, retweetMutationOptions } from "@/queries/tweets"
 
 export const Route = createFileRoute("/_app/")({
   component: Home,
@@ -14,6 +18,7 @@ function Home() {
   return (
     <div className="flex flex-col gap-2">
       <h1 className="text-2xl font-bold">Home</h1>
+      <TweetComposer />
       <Timeline />
     </div>
   )
@@ -30,6 +35,19 @@ function Timeline() {
     fetchNextPage,
     refetch,
   } = useInfiniteQuery(timelineQueryOptions)
+
+  const toggleLike = useTweetToggle({
+    flag: "likedByMe",
+    count: "likeCount",
+    mutation: likeMutationOptions,
+    failedMessage: "Your like could not be saved. Try again.",
+  })
+  const toggleRetweet = useTweetToggle({
+    flag: "retweetedByMe",
+    count: "retweetCount",
+    mutation: retweetMutationOptions,
+    failedMessage: "Your retweet could not be saved. Try again.",
+  })
 
   // Infinite scroll: a sentinel below the last tweet asks for the next page as it nears the
   // viewport. The observer is rebuilt after every page, so a page too short to push the
@@ -81,7 +99,12 @@ function Timeline() {
   return (
     <div className="flex flex-col">
       {tweets.map((tweet) => (
-        <TweetCard key={tweet.id} tweet={tweet} />
+        <TimelineTweet
+          key={tweet.id}
+          tweet={tweet}
+          onToggleLike={toggleLike}
+          onToggleRetweet={toggleRetweet}
+        />
       ))}
       <div ref={sentinelRef} className="py-6 text-center text-sm text-muted-foreground">
         {isFetchingNextPage ? <p role="status">Loading more tweets…</p> : null}
@@ -95,6 +118,30 @@ function Timeline() {
         ) : null}
         {!hasNextPage ? <p>You have reached the end of the timeline.</p> : null}
       </div>
+    </div>
+  )
+}
+
+interface TimelineTweetProps {
+  tweet: Tweet
+  onToggleLike: (tweet: Tweet) => void
+  onToggleRetweet: (tweet: Tweet) => void
+}
+
+/** One tweet on the timeline, with its replies and its reply box directly under it. */
+function TimelineTweet({ tweet, onToggleLike, onToggleRetweet }: TimelineTweetProps) {
+  const [replyOpen, setReplyOpen] = useState(false)
+
+  return (
+    <div data-tweet-id={tweet.id} className="flex flex-col border-b border-border pb-2">
+      <TweetCard
+        tweet={tweet}
+        onToggleLike={onToggleLike}
+        onToggleRetweet={onToggleRetweet}
+        onToggleReply={() => setReplyOpen((open) => !open)}
+        replyOpen={replyOpen}
+      />
+      <TweetReplies tweet={tweet} formOpen={replyOpen} />
     </div>
   )
 }
