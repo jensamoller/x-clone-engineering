@@ -25,6 +25,7 @@ async function uploadImage(image: File): Promise<string> {
   if (!response.ok) throw new PostTweetError(POST_FAILED_MESSAGE)
 
   const { keys } = (await response.json()) as { keys: string[] }
+  if (keys.length === 0) throw new PostTweetError(POST_FAILED_MESSAGE)
   return keys[0]
 }
 

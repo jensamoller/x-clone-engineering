@@ -8,6 +8,9 @@ import { expect, test } from "./fixtures"
 // saved user: every tweet would stay on that person's timeline, and their followers', for good.
 // Instead the whole file runs as one throwaway account, signed up here through the API. Nobody
 // follows it, so its tweets show on no one else's timeline, and the saved sign-in is untouched.
+//
+// This is an agreed exception to the rule in CLAUDE.md that the end-to-end tests run as the
+// saved user: the person accepted it on the XC-9 ticket (2026-12-14), for this spec only.
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>
 let throwawayAccount: StorageState | undefined
 

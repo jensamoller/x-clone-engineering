@@ -81,10 +81,7 @@ export function TweetComposer() {
     },
     onSuccess: (tweet, _draft, context) => {
       const { pending } = context
-      if (!pending) {
-        void queryClient.invalidateQueries({ queryKey: TIMELINE_KEY })
-        return
-      }
+      if (!pending) return
       queryClient.setQueryData(TIMELINE_KEY, (timeline) =>
         timeline ? replaceTweet(timeline, pending.id, tweet) : timeline
       )
@@ -104,8 +101,11 @@ export function TweetComposer() {
       }
       setProblem(error.message)
     },
+    // Posted or not, ask the API for the timeline again. That covers a tweet posted before
+    // the first load had finished, and a load that replaced the timeline while it was posting.
     onSettled: (_tweet, _error, _draft, context) => {
       for (const url of context?.pending?.mediaUrls ?? []) URL.revokeObjectURL(url)
+      void queryClient.invalidateQueries({ queryKey: TIMELINE_KEY })
     },
   })
 
