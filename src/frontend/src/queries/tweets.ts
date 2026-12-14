@@ -53,6 +53,36 @@ export const postTweetMutationOptions = mutationOptions({
   mutationFn: postTweet,
 })
 
+/** Saves a like (`on: true`) or removes it, and returns the tweet's new like count. */
+async function saveLike({ id, on }: { id: string; on: boolean }): Promise<number> {
+  const response = await fetch(`/api/tweets/${encodeURIComponent(id)}/like`, {
+    method: on ? "POST" : "DELETE",
+    credentials: "include",
+  })
+
+  if (!response.ok) throw new Error(`Could not save the like (${response.status.toString()})`)
+
+  const { likeCount } = (await response.json()) as { likeCount: number }
+  return likeCount
+}
+
+export const likeMutationOptions = mutationOptions({
+  mutationKey: ["tweets", "like"] as const,
+  mutationFn: saveLike,
+})
+
+const PENDING_ID_PREFIX = "pending-"
+
+/** An id for a tweet that is on the timeline while it is still being posted. */
+export function pendingTweetId(): string {
+  return `${PENDING_ID_PREFIX}${crypto.randomUUID()}`
+}
+
+/** True while a tweet is still being posted: the API doesn't know it yet, so it can't be liked. */
+export function isPendingTweet(tweet: { id: string }): boolean {
+  return tweet.id.startsWith(PENDING_ID_PREFIX)
+}
+
 // The timeline as React Query caches it. These three keep a new tweet at the top while it is
 // being posted: put it there at once, then swap in the API's tweet, or take it away again.
 type Timeline = InfiniteData<TimelinePage, unknown>
@@ -68,6 +98,20 @@ export function replaceTweet(timeline: Timeline, id: string, tweet: Tweet): Time
     pages: timeline.pages.map((page) => ({
       ...page,
       items: page.items.map((item) => (item.id === id ? tweet : item)),
+    })),
+  }
+}
+
+export function updateTweet(
+  timeline: Timeline,
+  id: string,
+  change: (tweet: Tweet) => Tweet
+): Timeline {
+  return {
+    ...timeline,
+    pages: timeline.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => (item.id === id ? change(item) : item)),
     })),
   }
 }

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import type { TimelinePage, Tweet } from "@/queries/timeline"
-import { addTweetAtTop, removeTweet, replaceTweet } from "@/queries/tweets"
+import {
+  addTweetAtTop,
+  isPendingTweet,
+  pendingTweetId,
+  removeTweet,
+  replaceTweet,
+  updateTweet,
+} from "@/queries/tweets"
 
 const tweet = (id: string): Tweet => ({
   id,
@@ -51,6 +58,28 @@ describe("replaceTweet", () => {
     const after = replaceTweet(timeline(), "a", tweet("real"))
 
     expect(ids(after)).toEqual([["real", "b"], ["c"]])
+  })
+})
+
+describe("updateTweet", () => {
+  it("changes one tweet and leaves the others as they are", () => {
+    const before = timeline()
+    const after = updateTweet(before, "c", (item) => ({
+      ...item,
+      likedByMe: true,
+      likeCount: item.likeCount + 1,
+    }))
+
+    expect(after.pages[1].items[0]).toMatchObject({ id: "c", likedByMe: true, likeCount: 1 })
+    expect(after.pages[0].items).toEqual(before.pages[0].items)
+    expect(before.pages[1].items[0]).toMatchObject({ likedByMe: false, likeCount: 0 })
+  })
+})
+
+describe("isPendingTweet", () => {
+  it("is true only for a tweet that is still being posted", () => {
+    expect(isPendingTweet({ id: pendingTweetId() })).toBe(true)
+    expect(isPendingTweet({ id: "11111111-1111-4111-8111-111111111111" })).toBe(false)
   })
 })
 

@@ -18,6 +18,7 @@ import { getDisplayName } from "@/lib/user"
 import { timelineQueryOptions, type Tweet } from "@/queries/timeline"
 import {
   addTweetAtTop,
+  pendingTweetId,
   postTweetMutationOptions,
   removeTweet,
   replaceTweet,
@@ -62,7 +63,7 @@ export function TweetComposer() {
       if (!session || !queryClient.getQueryData(TIMELINE_KEY)) return { draft }
 
       const pending: Tweet = {
-        id: `pending-${crypto.randomUUID()}`,
+        id: pendingTweetId(),
         authorId: session.user.id,
         author: { name: getDisplayName(session.user), handle: session.user.handle },
         content: draft.content.trim(),

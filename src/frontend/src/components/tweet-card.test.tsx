@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
 import { TweetCard } from "@/components/tweet-card"
 import type { Tweet } from "@/queries/timeline"
@@ -29,6 +29,31 @@ describe("TweetCard", () => {
     const time = screen.getByText("5m")
     expect(time.tagName).toBe("TIME")
     expect(time).toHaveAttribute("datetime", tweet.createdAt)
+  })
+
+  it("shows the like count on a button that says whether I liked the tweet", () => {
+    const { rerender } = render(<TweetCard tweet={{ ...tweet, likeCount: 3 }} />)
+
+    const button = screen.getByRole("button", { name: "Like 3" })
+    expect(button).toHaveAttribute("aria-pressed", "false")
+
+    rerender(<TweetCard tweet={{ ...tweet, likeCount: 4, likedByMe: true }} />)
+    expect(screen.getByRole("button", { name: "Like 4" })).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("hands the tweet to onToggleLike when the like button is tapped", () => {
+    const onToggleLike = vi.fn()
+    render(<TweetCard tweet={tweet} onToggleLike={onToggleLike} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Like 0" }))
+
+    expect(onToggleLike).toHaveBeenCalledExactlyOnceWith(tweet)
+  })
+
+  it("cannot be liked while it is still being posted", () => {
+    render(<TweetCard tweet={{ ...tweet, id: "pending-1" }} />)
+
+    expect(screen.getByRole("button", { name: "Like 0" })).toBeDisabled()
   })
 
   it("shows no image when the tweet has none", () => {

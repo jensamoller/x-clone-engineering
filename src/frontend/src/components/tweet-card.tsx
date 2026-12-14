@@ -1,9 +1,21 @@
+import { HugeiconsIcon } from "@hugeicons/react"
+import { FavouriteIcon } from "@hugeicons/core-free-icons"
+
+import { Button } from "@/components/ui/button"
 import { formatRelativeTime } from "@/lib/format-relative-time"
 import { formatHandle } from "@/lib/user"
+import { cn } from "@/lib/utils"
 import type { Tweet } from "@/queries/timeline"
+import { isPendingTweet } from "@/queries/tweets"
 
-export function TweetCard({ tweet }: { tweet: Tweet }) {
-  const { author, content, createdAt, mediaUrls } = tweet
+interface TweetCardProps {
+  tweet: Tweet
+  /** Called when the like button is tapped: like the tweet, or remove the like. */
+  onToggleLike?: (tweet: Tweet) => void
+}
+
+export function TweetCard({ tweet, onToggleLike }: TweetCardProps) {
+  const { author, content, createdAt, mediaUrls, likedByMe, likeCount } = tweet
 
   return (
     <article
@@ -36,6 +48,27 @@ export function TweetCard({ tweet }: { tweet: Tweet }) {
           className="max-h-[512px] w-full rounded-lg border border-border object-cover"
         />
       ))}
+      <footer className="-ml-2 flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={likedByMe}
+          disabled={isPendingTweet(tweet)}
+          className={cn(
+            "text-muted-foreground tabular-nums",
+            likedByMe && "text-pink-600 hover:text-pink-600 dark:text-pink-400 dark:hover:text-pink-400"
+          )}
+          onClick={() => onToggleLike?.(tweet)}
+        >
+          <HugeiconsIcon
+            icon={FavouriteIcon}
+            aria-hidden="true"
+            className={cn(likedByMe && "fill-current")}
+          />
+          <span className="sr-only">Like</span> {likeCount}
+        </Button>
+      </footer>
     </article>
   )
 }
