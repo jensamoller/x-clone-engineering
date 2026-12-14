@@ -40,7 +40,7 @@ function Timeline() {
     flag: "likedByMe",
     count: "likeCount",
     mutation: likeMutationOptions,
-    failedMessage: "Your like could not be saved. Try again.",
+    failedMessage: "Couldn't save your like. Try again.",
   })
   const toggleRetweet = useTweetToggle({
     flag: "retweetedByMe",

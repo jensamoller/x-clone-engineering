@@ -7,7 +7,7 @@ import { postOwnTweet, throwawayAccount, tweetOnApi, type Tweet } from "./throwa
 // for the person's agreement): each test posts a tweet of its own and likes that one.
 test.use({ storageState: throwawayAccount("xc10") })
 
-const LIKE_FAILED = "Your like could not be saved. Try again."
+const LIKE_FAILED = "Couldn't save your like. Try again."
 const LIKE_API = "**/api/tweets/*/like"
 
 const isLikeCall = (request: Request, method: "POST" | "DELETE") =>
