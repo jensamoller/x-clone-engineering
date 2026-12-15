@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>X Clone</title>
+    <script>
+      // The remembered mode, set before anything is drawn, so a dark page never opens with a
+      // flash of white. Same key and values as src/stores/theme.ts, which takes over from here.
+      ;(function () {
+        var theme = "light"
+        try {
+          var stored = localStorage.getItem("theme")
+          if (stored === "dim" || stored === "dark") theme = stored
+        } catch (e) {}
+        var root = document.documentElement
+        root.setAttribute("data-theme", theme)
+        // Until the stylesheet has loaded, this alone makes the empty page dark.
+        root.style.colorScheme = theme === "light" ? "light" : "dark"
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

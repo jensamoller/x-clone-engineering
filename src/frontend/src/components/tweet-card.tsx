@@ -82,8 +82,7 @@ export function TweetCard({
           disabled={isPendingTweet(tweet)}
           className={cn(
             "text-muted-foreground tabular-nums",
-            retweetedByMe &&
-              "text-green-600 hover:text-green-600 dark:text-green-400 dark:hover:text-green-400"
+            retweetedByMe && "text-retweet hover:text-retweet"
           )}
           onClick={() => onToggleRetweet?.(tweet)}
         >
@@ -102,7 +101,7 @@ export function TweetCard({
           disabled={isPendingTweet(tweet)}
           className={cn(
             "text-muted-foreground tabular-nums",
-            likedByMe && "text-pink-600 hover:text-pink-600 dark:text-pink-400 dark:hover:text-pink-400"
+            likedByMe && "text-like hover:text-like"
           )}
           onClick={() => onToggleLike?.(tweet)}
         >

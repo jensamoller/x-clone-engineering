@@ -6,8 +6,8 @@ import { routeTree } from "./routeTree.gen"
 
 import "./index.css"
 
-// Side-effect import: applies the persisted theme to <html> synchronously,
-// before the first paint, to avoid a flash of the wrong theme (FOUC).
+// Side-effect import: the theme store, which keeps <html> on the remembered theme. (index.html
+// has already set it once, before the first paint.)
 import "@/stores/theme"
 
 export const queryClient = new QueryClient({

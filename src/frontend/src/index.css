@@ -3,39 +3,61 @@
 
 /*
  * x-clone theme system.
- * Three named themes toggled via `data-theme` on <html> — NOT the Tailwind
- * `dark` variant. `applyTheme()` in stores/theme.ts only ever sets the
- * `data-theme` attribute; every colour value lives here as a CSS variable.
+ * Three named themes toggled via `data-theme` on <html>. `applyTheme()` in
+ * stores/theme.ts only ever sets the `data-theme` attribute; every colour
+ * value lives here as a CSS variable.
+ *
+ * Each pair of text and background below has a contrast of at least 4.5
+ * (WCAG 2 AA), on the page and on a card: e2e/xc-13.spec.ts measures it.
  */
 
+/*
+ * Tailwind's `dark:` follows the mode the person chose (dim counts as dark),
+ * never the device's own setting.
+ */
+@custom-variant dark (&:where([data-theme="dim"], [data-theme="dim"] *, [data-theme="dark"], [data-theme="dark"] *));
+
 [data-theme="light"] {
+  /* Scrollbars, form controls and the page before the styles load follow the mode too. */
+  color-scheme: light;
   --bg-primary: #ffffff;
   --bg-secondary: #f7f9f9;
   --text-primary: #0f1419;
   --text-secondary: #536471;
   --border: #eff3f4;
-  --accent: #1d9bf0;
+  --accent: #0f6cbd;
   --accent-foreground: #ffffff;
+  --destructive: #b91c1c;
+  --like: #be185d;
+  --retweet: #15803d;
 }
 
 [data-theme="dim"] {
+  color-scheme: dark;
   --bg-primary: #15202b;
   --bg-secondary: #1e2732;
   --text-primary: #f7f9f9;
   --text-secondary: #8b98a5;
   --border: #38444d;
   --accent: #1d9bf0;
-  --accent-foreground: #ffffff;
+  --accent-foreground: #0f1419;
+  --destructive: #ff7a7f;
+  --like: #f472b6;
+  --retweet: #4ade80;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #000000;
   --bg-secondary: #16181c;
   --text-primary: #e7e9ea;
-  --text-secondary: #71767b;
+  --text-secondary: #8b98a5;
   --border: #2f3336;
   --accent: #1d9bf0;
-  --accent-foreground: #ffffff;
+  --accent-foreground: #0f1419;
+  --destructive: #ff7a7f;
+  --like: #f472b6;
+  --retweet: #4ade80;
 }
 
 @theme inline {
@@ -53,7 +75,9 @@
   --color-muted-foreground: var(--text-secondary);
   --color-accent: var(--bg-secondary);
   --color-accent-foreground: var(--text-primary);
-  --color-destructive: #f4212e;
+  --color-destructive: var(--destructive);
+  --color-like: var(--like);
+  --color-retweet: var(--retweet);
   --color-border: var(--border);
   --color-input: var(--border);
   --color-ring: var(--accent);
