@@ -21,8 +21,7 @@ export function ThemeSwitcher() {
     >
       {THEMES.map(({ value, label }) => (
         <ToggleGroupItem key={value} value={value} aria-label={label}>
-          <span className="hidden xl:inline">{label}</span>
-          <span className="xl:hidden">{label.charAt(0)}</span>
+          {label}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_auth")({
 
 function AuthLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-background p-4">
+    <div className="flex min-h-screen flex-col gap-4 bg-background p-4">
       <div className="flex justify-end">
         <ThemeSwitcher />
       </div>

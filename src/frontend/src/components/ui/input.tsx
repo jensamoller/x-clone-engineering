@@ -8,7 +8,8 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "flex h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none",
+        // 16px text on phones: with a smaller field, a phone's browser zooms in on focus.
+        "flex h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 py-1 text-base text-foreground md:text-sm shadow-xs transition-[color,box-shadow] outline-none",
         "placeholder:text-muted-foreground",
         "file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
         "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-1",

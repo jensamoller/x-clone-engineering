@@ -35,17 +35,18 @@ function AppLayout() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background">
-      <header className="flex items-center justify-between border-b border-border px-6 py-4">
-        <span className="text-lg font-bold">x-clone</span>
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
+        <span className="text-lg font-bold whitespace-nowrap">x-clone</span>
+        <div className="flex items-center gap-2 sm:gap-3">
           <ThemeSwitcher />
+          {/* On a phone there is room for the icon only: the name is still read out. */}
           <Button type="button" variant="outline" onClick={handleSignOut}>
             <HugeiconsIcon icon={Logout01Icon} className="size-4" />
-            Sign out ({displayName})
+            <span className="sr-only sm:not-sr-only">Sign out ({displayName})</span>
           </Button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[600px] flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-[600px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
     </div>
