@@ -89,7 +89,8 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* The outline is the focus mark of links: the full accent colour, so it can be seen. */
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;

@@ -7,6 +7,11 @@ import { expect, test } from "./fixtures"
 // are reached by dropping the cookies from the test's own browser: nobody is signed out on the
 // server.
 //
+// The story is also checked for use without a mouse and without sight (the PO's push-back of
+// 2026-12-15): the mode switch works with the keyboard alone and has names a screen reader reads,
+// and on every screen, in both modes, every control has a name and shows clearly when it has
+// the keyboard focus.
+//
 // AC2 shows the home page with a timeline of its own (answered here, not by the API), so that
 // every part of a tweet is on screen each time: an image, a like, a retweet, replies, and a
 // message for a like that could not be saved.
@@ -270,6 +275,200 @@ async function expectImagesClear(page: Page) {
   })
 }
 
+/** Puts the keyboard where a page starts: nothing has the focus, and Tab goes to the first control. */
+async function startAtTheTop(page: Page) {
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    window.scrollTo(0, 0)
+  })
+  // A click on the empty top-left corner: the browser starts its Tab order from there.
+  await page.mouse.click(1, 1)
+}
+
+/**
+ * Chooses a mode without a mouse or a finger: Tab to the mode switch, the arrow keys to the
+ * option, Enter to choose it.
+ */
+async function chooseWithKeyboard(page: Page, mode: Mode) {
+  const focusedOption = () =>
+    page.evaluate(() => {
+      const focused = document.activeElement
+      return focused?.getAttribute("role") === "radio" ? focused.getAttribute("aria-label") : null
+    })
+  await startAtTheTop(page)
+  for (let presses = 0; presses < 20 && (await focusedOption()) === null; presses += 1) {
+    await page.keyboard.press("Tab")
+  }
+  expect(await focusedOption(), "Tab reaches the mode switch").not.toBeNull()
+  for (let presses = 0; presses < 3; presses += 1) {
+    const from = await focusedOption()
+    if (from === mode.label) break
+    await page.keyboard.press("ArrowRight")
+    await expect.poll(focusedOption, "an arrow key moves to the next option").not.toBe(from)
+  }
+  expect(await focusedOption(), "the arrow keys reach the option").toBe(mode.label)
+  await page.keyboard.press("Enter")
+}
+
+/**
+ * Every button, link, switch and field on screen that a screen reader could not name: no text,
+ * no label, no `aria-label`. Icon-only buttons are the usual culprits. Images need `alt` text.
+ */
+async function withoutAName(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const nameOf = (element: Element) => {
+      const labelledBy = (element.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ")
+      const labels = "labels" in element ? [...((element as HTMLInputElement).labels ?? [])] : []
+      return (
+        element.getAttribute("aria-label") ??
+        (labelledBy.trim() ||
+          labels.map((label) => label.textContent ?? "").join(" ").trim() ||
+          (element.matches("input, textarea, select") ? "" : (element.textContent ?? "").trim()) ||
+          element.getAttribute("alt") ||
+          "")
+      ).trim()
+    }
+    const controls = document.querySelectorAll(
+      "button, a[href], input:not([type='hidden']), textarea, select, [role='radio'], [role='radiogroup'], img"
+    )
+    return [...controls]
+      .filter((element) => !element.closest("#__ev-caption, #__ev-cursor, [aria-hidden='true']"))
+      .filter((element) => nameOf(element) === "")
+      .map((element) => element.outerHTML.slice(0, 120))
+  })
+}
+
+type FocusStop = { what: string; contrast: number }
+
+/**
+ * Walks the whole screen with the Tab key, as someone without a mouse does, and measures how
+ * clearly each stop shows that it has the focus: the contrast of its focus ring, outline or
+ * focus-coloured edge against the page around it. WCAG 2 asks for 3.
+ */
+async function focusStops(page: Page): Promise<FocusStop[]> {
+  const stops: FocusStop[] = []
+  await startAtTheTop(page)
+  // How every control looks at rest: only what changes when it gets the focus counts as showing it.
+  await page.evaluate(() => {
+    const resting = new WeakMap<Element, string[]>()
+    for (const element of document.querySelectorAll("a, button, input, textarea, select, [tabindex], [role='radio']")) {
+      const style = getComputedStyle(element)
+      resting.set(element, [
+        `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+        style.boxShadow,
+        style.borderTopColor,
+        style.borderRightColor,
+        style.borderBottomColor,
+        style.borderLeftColor,
+      ])
+    }
+    ;(window as { __xc13Resting?: WeakMap<Element, string[]> }).__xc13Resting = resting
+  })
+  for (let presses = 0; presses < 60; presses += 1) {
+    await page.keyboard.press("Tab")
+    const stop = await page.evaluate(async () => {
+      const element = document.activeElement
+      if (!element || element === document.body) return null
+      // Back at a control we have seen: the Tab key has been all the way round.
+      const seen = ((window as { __xc13Seen?: WeakSet<Element> }).__xc13Seen ??= new WeakSet())
+      if (seen.has(element)) return null
+      seen.add(element)
+      // The ring fades in: measure it once it is fully there.
+      const ending = document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+      await Promise.allSettled(ending.map((animation) => animation.finished))
+
+      const canvas = document.createElement("canvas")
+      canvas.width = canvas.height = 1
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })
+      if (!ctx) throw new Error("No canvas")
+      const lightness = (layers: string[]) => {
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(0, 0, 1, 1)
+        for (const colour of layers) {
+          if (!CSS.supports("color", colour)) throw new Error(`Not a colour: ${colour}`)
+          ctx.fillStyle = colour
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map((value) => {
+          const c = value / 255
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      // What the focus mark is drawn on: everything behind the control, not the control itself.
+      const around: string[] = []
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        around.unshift(getComputedStyle(node).backgroundColor)
+      }
+
+      const style = getComputedStyle(element)
+      const resting = (window as { __xc13Resting?: WeakMap<Element, string[]> }).__xc13Resting?.get(element)
+      const [outlineAtRest, shadowAtRest, ...bordersAtRest] = resting ?? []
+      const marks: string[] = []
+      const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`
+      if (outline !== outlineAtRest && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 1) {
+        marks.push(style.outlineColor)
+      }
+      // Rings are box shadows with a spread and no blur: "<colour> 0px 0px 0px 2px".
+      if (style.boxShadow !== shadowAtRest) {
+        for (const shadow of style.boxShadow.split(/,(?![^(]*\))/)) {
+          const ring = /^\s*(\S+\([^)]*\)|\S+) 0px 0px 0px ([\d.]+)px\s*$/.exec(shadow)
+          if (ring && parseFloat(ring[2]) >= 1) marks.push(ring[1])
+        }
+      }
+      const sides = ["Top", "Right", "Bottom", "Left"] as const
+      sides.forEach((side, index) => {
+        const colour = style[`border${side}Color`]
+        // An edge in the control's own fill colour can't be told from the fill.
+        const seen = colour !== bordersAtRest[index] && colour !== style.backgroundColor
+        if (seen && parseFloat(style[`border${side}Width`]) >= 1) marks.push(colour)
+      })
+
+      const background = lightness(around)
+      const contrasts = marks.map((mark) => {
+        const [lighter, darker] = [background, lightness([...around, mark])].sort((a, b) => b - a)
+        return (lighter + 0.05) / (darker + 0.05)
+      })
+      const name =
+        element.getAttribute("aria-label") ||
+        element.getAttribute("name") ||
+        element.textContent?.trim().slice(0, 30) ||
+        ""
+      return {
+        what: `<${element.tagName.toLowerCase()}> “${name}”`,
+        contrast: Math.round(Math.max(0, ...contrasts) * 100) / 100,
+      }
+    })
+    if (!stop) break
+    stops.push(stop)
+  }
+  await page.evaluate(() => {
+    const page = window as { __xc13Seen?: unknown; __xc13Resting?: unknown }
+    delete page.__xc13Seen
+    delete page.__xc13Resting
+  })
+  return stops
+}
+
+/**
+ * The screen works without a mouse and without sight: everything has a name, the Tab key
+ * reaches at least this many controls, and each one shows clearly that it has the focus.
+ */
+async function expectAccessible(page: Page, screen: string, atLeast: number) {
+  expect(await withoutAName(page), `${screen}: no name for a screen reader`).toEqual([])
+  const stops = await focusStops(page)
+  expect(stops.length, `${screen}: controls the Tab key reaches`).toBeGreaterThanOrEqual(atLeast)
+  expect(
+    stops.filter((stop) => stop.contrast < 3),
+    `${screen}: focus is hard to see`
+  ).toEqual([])
+}
+
 const card = (page: Page, content: string) => page.getByRole("article").filter({ hasText: content })
 
 /** The signed-in screens, one after the other, each checked for anything hard to read. */
@@ -291,6 +490,10 @@ async function checkSignedInScreens(page: Page, mode: Mode, step: StepFn) {
     await page.getByRole("textbox").nth(1).fill("So is this reply.")
     await expectEasyToRead(page, `${mode.label}, home while writing`)
   })
+  await step(`${mode.label} mode: with the Tab key, every control shows clearly that it has the focus`, async () => {
+    // The header's two, the composer's three, three per tweet, and the reply box's two.
+    await expectAccessible(page, `${mode.label}, home`, 13)
+  })
   await step(`${mode.label} mode: a message when something goes wrong`, async () => {
     await card(page, PLAIN_TWEET.content).getByRole("button", { name: /^Like / }).click()
     const message = page.getByText(LIKE_FAILED, { exact: true })
@@ -303,6 +506,7 @@ async function checkSignedInScreens(page: Page, mode: Mode, step: StepFn) {
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible()
     await expectMode(page, mode)
     await expectEasyToRead(page, `${mode.label}, page not found`)
+    await expectAccessible(page, `${mode.label}, page not found`, 3)
   })
 }
 
@@ -323,6 +527,8 @@ async function checkSignedOutScreens(page: Page, mode: Mode, step: StepFn) {
       await expectEasyToRead(page, `${mode.label}, ${path} with errors`)
       await page.getByRole("textbox", { name: "Email" }).fill("someone@example.com")
       await expectEasyToRead(page, `${mode.label}, ${path} while typing`)
+      // The mode switch, the fields, the button and the link to the other screen.
+      await expectAccessible(page, `${mode.label}, ${path}`, 5)
     })
   }
 }
@@ -347,6 +553,22 @@ test("AC1: I can choose between light mode and dark mode", async ({ page, eviden
     await expectMode(page, LIGHT)
     await choose(page, DARK)
     await page.emulateMedia({ colorScheme: "light" })
+    await expectMode(page, DARK)
+  })
+
+  await evidence.step("A screen reader hears a group named for the theme, with named options", async () => {
+    const group = page.getByRole("radiogroup", { name: /theme/i })
+    await expect(group.getByRole("radio")).toHaveCount(3)
+    await expect(group.getByRole("radio", { name: "Light", exact: true })).toHaveAttribute("aria-checked", "false")
+    await expect(group.getByRole("radio", { name: "Dark", exact: true })).toHaveAttribute("aria-checked", "true")
+  })
+  await evidence.step("With the keyboard only: Tab to the switch, arrow to Light, press Enter", async () => {
+    await chooseWithKeyboard(page, LIGHT)
+    await expectMode(page, LIGHT)
+    await expect(modeButton(page, LIGHT)).toBeFocused()
+  })
+  await evidence.step("With the keyboard only again: Dark", async () => {
+    await chooseWithKeyboard(page, DARK)
     await expectMode(page, DARK)
   })
 
