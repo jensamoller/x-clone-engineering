@@ -1,5 +1,49 @@
 # Review: XC-10 — Like and unlike a tweet
 
+- **Verdict:** APPROVE (review of the rework after the product owner's push-back)
+- **Base commit reviewed:** `c51ccb5`
+- **Change set:** `git diff c51ccb5..HEAD` — one commit, `3d17083` "XC-10: Like and unlike a
+  tweet", 2 files, the wording of the failed-like message only.
+- **Reviewed:** 2026-12-14, by a separate reviewer subagent that saw only the story, the PRD's
+  non-functional requirements, `CLAUDE.md`, the diff and the commit message. It did not run the
+  tests or the app. Unattended run (`/implement XC-10`).
+- **Scope:** the three test bodies are unchanged and outside this diff; they were judged in the
+  first review, kept below.
+
+## Blocking
+
+None.
+
+## Non-blocking
+
+1. `src/frontend/e2e/xc-10.spec.ts:10` — The only spec change is the `LIKE_FAILED` constant, now
+   "Couldn't save your like. Try again.", which matches the app string exactly. The test bodies
+   are outside the diff, so whether AC3 asserts it together with the count rolling back rests on
+   the earlier review.
+2. `src/frontend/src/routes/_app/index.tsx:43` — Copy-only change to the like toggle's
+   `failedMessage`; no convention or non-functional requirement is affected. If the retweet
+   message keeps the old "Your … could not be saved" wording, the two may now read
+   inconsistently. That is a product-owner question, not a change to make under this story.
+3. `src/frontend/e2e/xc-10.spec.ts:8` — The spec runs as a throwaway account, where `CLAUDE.md`
+   says e2e runs signed in as the person. Unchanged here, and covered by the person's agreement
+   on the ticket.
+4. Commit `3d17083` — The subject repeats the story title; a subject naming the copy change
+   would be easier to find in the log.
+5. Safety — No secrets, no debug leftovers, and no test skipped, deleted or weakened; the
+   asserted string was updated in step with the app, not loosened.
+
+## Criteria → tests
+
+| Criterion | Test | Result |
+|---|---|---|
+| AC1: Tapping like once likes the tweet; tapping again removes my like. | not in this diff | unchanged by the rework; ok in the first review |
+| AC2: The like count and the button state update immediately, even on a slow connection. | not in this diff | unchanged by the rework; ok in the first review |
+| AC3: If saving my like fails, the count goes back to what it was and I see a message. | `AC3: if saving my like fails, the count goes back and I see a message` | ok for the changed part: the message it checks now matches the app's |
+
+---
+
+# First review: APPROVE, base `4c69c62`, commit `1f8e38a`
+
 - **Verdict:** APPROVE
 - **Base commit reviewed:** `4c69c62`
 - **Change set:** `git diff 4c69c62..HEAD` — one commit, `1f8e38a` "XC-10: Like and unlike a
