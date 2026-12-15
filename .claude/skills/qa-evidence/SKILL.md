@@ -1,6 +1,6 @@
 ---
 name: qa-evidence
-description: Act as QA for one story: record a human-paced video per acceptance criterion and post each to the ticket with pass/fail. Moves it In QA → In Acceptance, or back to In Progress.
+description: "Act as QA for one story: record a human-paced video per acceptance criterion and post each to the ticket with pass/fail. Moves it In QA → In Acceptance, or back to In Progress."
 argument-hint: <story key, e.g. XC-5>
 ---
 

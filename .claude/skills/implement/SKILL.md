@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Take stories from the board to In Acceptance with no human in between: check the backlog, then implement-story, review-pr and qa-evidence for one story, or every New story of an epic.
+description: "Take stories from the board to In Acceptance with no human in between: check the backlog, then implement-story, review-pr and qa-evidence for one story, or every New story of an epic."
 argument-hint: "[story key | --epic N]"
 ---
 
@@ -41,13 +41,19 @@ one the run is **unattended**.
 For each story, in order:
 
 ```
-/implement-story <KEY>        → In Review   (or stopped: leave it, report, go to the next story)
+/implement-story <KEY>        → In Review   (or stopped: its work is set aside, report, go to the next story)
 /review-pr <KEY>              → In QA       (or back to In Progress: a send-back)
 /qa-evidence <KEY>            → In Acceptance (or back to In Progress: a send-back)
 ```
 
+- **Clean start:** before each story, the first one included, `git status --short -- src/frontend`
+  must print nothing. If it prints anything, stop the run and report it: work left there would
+  fail the next story's checks or end up in its commit. Never clean it up yourself.
+- **Stopped:** `/implement-story` sets a stopped story's work aside in a stash named
+  `<KEY>: stopped`, so the next story starts from the last green commit. The stories after it
+  in this run are built without it: say so in the report.
 - **Send-back:** when review or QA sends a story back to In Progress, run `/implement-story`
-  again. It reads the latest comments as its to-do list. Then run review and QA again. Allow
+  again. It reads the send-back comments as its to-do list. Then run review and QA again. Allow
   **2 send-back cycles** per story. After that, leave the story In Progress, comment
   `Needs a person`, and move on.
 - Check the board after each stage: the next stage runs only if the ticket is in the column it
@@ -57,8 +63,9 @@ For each story, in order:
 ## Step 3: report
 
 One table: key, title, final column, the factory-loop rounds, send-back cycles, and the
-evidence link (`http://localhost:PORT/#<KEY>`). Then list every decision a stage made without
-asking, and what a person should look at first.
+evidence link (`http://localhost:PORT/#<KEY>`). For a stopped story, give what blocks it and the
+stash that holds its work, and mark every story built after it in this run. Then list every
+decision a stage made without asking, and what a person should look at first.
 
 ## Rules
 

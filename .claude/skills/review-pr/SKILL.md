@@ -18,19 +18,27 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr <KEY>`.
 ## Steps
 
 1. **Check the ticket.** It must be **In Review**. If not, stop and say which column it's in.
-2. **Find the change set.** The ticket's `Started` comment names the base commit. The change set
-   is `git diff <base>..HEAD`, plus the commit messages since the base.
+2. **Find the change set.** The ticket's **latest** `Started` comment names the base commit. The
+   change set is `git diff <base>..HEAD`, plus the commit messages since the base. A ticket with
+   more than one `Started` comment was sent back: this is a **rework** review, and the diff holds
+   only the rework.
 3. **Review with fresh eyes.** Start a general-purpose subagent, not a fork, with
    `reviewers/code-reviewer.md` as its instructions. Give it only:
    - the story's heading in `docs/stories/`, with its acceptance criteria
    - the PRD's Non-Functional Requirements section
    - `CLAUDE.md`
    - the diff and the commit messages
+   - the whole of `src/frontend/e2e/<key>.spec.ts` as it is at `HEAD`, not only its diff: the
+     tests are judged in full on every review, so a rework can't hide a weak one
+   - on a rework: say that it is one, and give the comments that sent the story back (the ones
+     from review, QA or a person posted just before the latest `Started`). Never the builder's
+     own comments.
 
    Not this conversation. If subagents aren't available, follow `reviewers/code-reviewer.md`
    yourself, reading only those inputs.
 4. **Save the review** to `docs/reviews/<key>-review.md` (key in lower case) with the reviewer's
-   verdict, its findings in order of severity, and the base commit reviewed.
+   verdict, its findings in order of severity, and the base commit reviewed. On a rework, keep
+   the earlier review below the new one and say which send-back the rework answers.
 5. **Decide.**
    - **Approve** (no blocking findings): move the ticket to **In QA**. Comment with the verdict and
      each non-blocking finding in one line.
