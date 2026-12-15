@@ -11,8 +11,9 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr <KEY>`.
 
 ## References (in this skill's own folder)
 
-- `reviewers/code-reviewer.md`: the reviewer's instructions. The reviewer runs as a separate
-  subagent.
+- `reviewers/code-reviewer.md`: the code reviewer's instructions.
+- `reviewers/accessibility.md`: the accessibility reviewer's instructions. Each reviewer runs as
+  its own separate subagent.
 - `reference/board-api.md`: how to move a ticket and comment on it.
 
 ## Steps
@@ -22,8 +23,9 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr <KEY>`.
    change set is `git diff <base>..HEAD`, plus the commit messages since the base. A ticket with
    more than one `Started` comment was sent back: this is a **rework** review, and the diff holds
    only the rework.
-3. **Review with fresh eyes.** Start a general-purpose subagent, not a fork, with
-   `reviewers/code-reviewer.md` as its instructions. Give it only:
+3. **Review with fresh eyes.** Start two general-purpose subagents, not forks, side by side:
+   one with `reviewers/code-reviewer.md` as its instructions, the other with
+   `reviewers/accessibility.md`. Neither sees the other's answer. Give each only:
    - the story's heading in `docs/stories/`, with its acceptance criteria
    - the PRD's Non-Functional Requirements section
    - `CLAUDE.md`
@@ -35,15 +37,17 @@ with fresh eyes, and without the builder's reasoning. Usage: `/review-pr <KEY>`.
      own comments.
 
    Not this conversation. If subagents aren't available, follow `reviewers/code-reviewer.md`
-   yourself, reading only those inputs.
-4. **Save the review** to `docs/reviews/<key>-review.md` (key in lower case) with the reviewer's
-   verdict, its findings in order of severity, and the base commit reviewed. On a rework, keep
-   the earlier review below the new one and say which send-back the rework answers.
-5. **Decide.**
-   - **Approve** (no blocking findings): move the ticket to **In QA**. Comment with the verdict and
-     each non-blocking finding in one line.
+   and then `reviewers/accessibility.md` yourself, reading only those inputs.
+4. **Save the review** to `docs/reviews/<key>-review.md` (key in lower case) with the combined
+   verdict, each reviewer's own verdict, their findings in order of severity (each marked code
+   or accessibility), and the base commit reviewed. On a rework, keep the earlier review below
+   the new one and say which send-back the rework answers.
+5. **Decide.** The combined verdict is **changes needed** if either reviewer has a blocking
+   finding, and **approve** only when neither has.
+   - **Approve** (no blocking findings from either): move the ticket to **In QA**. Comment with
+     the verdict and each non-blocking finding in one line.
    - **Changes needed:** move the ticket back to **In Progress**. Comment with each blocking
-     finding: the file, the line, and what must change.
+     finding, from both reviewers: the file, the line, and what must change.
 
 ## Rules
 
